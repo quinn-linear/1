@@ -133,3 +133,12 @@ The whole experience is a 1980s computer in halftone. `/` is the supplied halfto
 - **Cassette** is rendered in a portal on `document.body` at the top z-index, so it is above the computer while dragged; a drop outside the computer springs back, and the grant can only happen once.
 - **Recap** is a full-screen CRT. `Fit` lays each card out so it is fully visible (shrinking, then 2-3 columns on short wide screens); only below a 0.5 scale does a card scroll (accessibility fallback). Cards load block by block (tap or Enter skips; reduced motion is instant).
 - **Browser checks:** `PREVIEW_FIXTURES=1 npm start` (with any `LINEAR_CLIENT_ID`/`LINEAR_CLIENT_SECRET`), then `CHROME=/path/to/chrome-headless-shell BASE=http://127.0.0.1:3000 node scripts/browser-check.mjs [landing|boot|dust|drag|story|print|dock|fullscreen|art]`. `/preview/<full|sparse|zero|long>?card=<id>` (also `&gate=1`, `&archetype=<id>`) is a 404 unless `PREVIEW_FIXTURES=1`.
+
+## SLING (`/sling`)
+
+A standalone one-tap browser game that lives beside the recap and shares nothing with it (no sign-in, no Linear data, no server state). You orbit a planet; tap, click or press Space to fling off along your orbit, and land inside the next planet's dotted ring before your orbit decays into the surface. Aim dead centre for a bullseye and grab stars on the way.
+
+- **Daily course:** `lib/sling/daily.ts` seeds `lib/sling/course.ts` from the player's local date, so everyone gets the same sky each day (#1 is Dec 1, 2026). `lib/sling/sim.ts` is a fixed-step simulation, so a run plays the same at any frame rate; `sling.test.ts` checks every course is beatable 60 planets deep.
+- **Replay:** runs last seconds; the result card retries on Space, a tap outside the card or R. Today's best and tries are kept in `localStorage` only.
+- **Sharing:** Share opens the system share sheet with a 1200x675 postcard of your route where supported, otherwise copies a short spoiler-free text (`lib/sling/share.ts`). "Post on X" only opens X's composer with that text; nothing is ever posted automatically. `/sling` has its own Open Graph image.
+- **Look:** three riso inks (pink, blue, yellow) on cream stock with halftone planets and off-register outlines, drawn on one canvas (`components/sling/draw.ts`); sound is a tiny WebAudio synth with an on/off toggle (M).
