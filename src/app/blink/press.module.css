@@ -1,0 +1,325 @@
+.studio {
+  min-height: 100svh;
+  background-color: #e2e8df;
+  background-image: radial-gradient(#26363118 0.7px, transparent 0.9px);
+  background-size: 5px 5px;
+  color: #171932;
+  display: flex;
+  flex-direction: column;
+  padding: 0 5vw;
+  font:
+    600 16px Arial,
+    Helvetica,
+    sans-serif;
+  letter-spacing: -0.02em;
+  user-select: none;
+}
+.studio header,
+.studio footer,
+.meta,
+.inks > div,
+.cta,
+.share {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.studio header {
+  font-size: clamp(24px, 2.6vw, 38px);
+  letter-spacing: -0.065em;
+  font-weight: 900;
+  justify-content: flex-start;
+  padding: 22px 0;
+  border-bottom: 2px solid;
+}
+.logo {
+  display: flex;
+  margin-right: 14px;
+  padding-left: 6px;
+}
+.logo i {
+  width: 0.8em;
+  height: 0.8em;
+  background: #fa4732;
+  border-radius: 50%;
+  margin-left: -6px;
+  mix-blend-mode: multiply;
+}
+.logo i:nth-child(2) {
+  background: #0499bf;
+}
+.logo i:last-child {
+  background: #171932;
+}
+.studio header span,
+.studio footer,
+.meta,
+.inks strong {
+  font:
+    bold 12px "Courier New",
+    monospace;
+  letter-spacing: 0.07em;
+}
+.studio header span {
+  margin-left: auto;
+}
+.studio footer {
+  padding: 18px 0;
+  border-top: 1px solid;
+}
+.studio section {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(45px, 8vw, 145px);
+  margin: auto 0;
+  padding: 36px 0;
+}
+.studio button {
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.studio button:focus-visible {
+  outline: 3px solid #13719a;
+  outline-offset: 5px;
+}
+.paper {
+  width: min(43vw, 57svh, 620px);
+  transform: rotate(-2deg);
+  background: #fff8e6;
+  box-shadow:
+    0 2px 3px #2223,
+    0 15px 25px #20312026,
+    0 40px 60px #20312014;
+}
+.paper canvas {
+  width: 100%;
+  display: block;
+}
+.paper:disabled {
+  cursor: default;
+  transform: rotate(1deg);
+  transition: transform 0.25s;
+}
+.paper:active:not(:disabled) {
+  transform: scale(0.99) rotate(-2deg);
+}
+.panel {
+  width: min(35vw, 385px);
+}
+.meta {
+  border-bottom: 2px solid;
+  padding-bottom: 12px;
+}
+.studio h1 {
+  font-size: clamp(55px, 6.2vw, 94px);
+  font-weight: 900;
+  letter-spacing: -0.085em;
+  line-height: 0.87;
+  margin: 25px 0 18px;
+}
+.studio small {
+  font-size: 0.45em;
+  letter-spacing: -0.06em;
+}
+.studio p {
+  font-weight: 500;
+  font-size: 18px;
+  line-height: 1.35;
+  max-width: 350px;
+}
+.inks {
+  margin: 25px 0 14px;
+}
+.inks > div {
+  border-bottom: 1px solid #17193244;
+  padding: 10px 0;
+  gap: 10px;
+}
+.inks b {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+}
+.inks strong {
+  margin-left: auto;
+  font-size: 14px;
+}
+.track {
+  position: relative;
+  height: 58px;
+  margin-bottom: 14px;
+  background:
+    linear-gradient(#171932, #171932) center/100% 2px no-repeat,
+    repeating-linear-gradient(90deg, #17193270 0 1px, transparent 1px 5%)
+      center/100% 10px no-repeat;
+}
+.track:before,
+.track:after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  height: 44px;
+  width: 3px;
+  background: #171932;
+}
+.track:before {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #fff8e6;
+  border: 2px solid;
+}
+.track span {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border: 2px solid #fff8e6;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #17193255;
+}
+.cta {
+  width: 100%;
+  background: #171932;
+  color: #fff8e6;
+  padding: 16px 22px;
+  border-radius: 8px;
+  font-size: 21px;
+  font-weight: 700;
+  box-shadow: 0 4px 0 #080812;
+}
+.cta span {
+  font-size: 26px;
+}
+.cta:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+.share {
+  gap: 10px;
+  margin-top: 18px;
+}
+.share button {
+  border: 1.5px solid;
+  border-radius: 8px;
+  flex: 1;
+  padding: 14px 0;
+}
+.share button:hover {
+  background: #fff8e6;
+}
+@media (max-width: 740px) and (orientation: portrait), (max-width: 550px) {
+  .studio {
+    padding: 0 5vw;
+  }
+  .studio header {
+    padding: 13px 0;
+  }
+  .studio header span,
+  .studio footer {
+    font-size: 9px;
+    letter-spacing: 0;
+  }
+  .studio section {
+    flex-direction: column;
+    gap: 20px;
+    padding: 18px 0;
+  }
+  .paper {
+    width: min(73vw, 39svh);
+  }
+  .panel {
+    width: min(100%, 440px);
+  }
+  .studio h1 {
+    font-size: 36px;
+    line-height: 1;
+    margin: 10px 0 5px;
+    letter-spacing: -0.065em;
+  }
+  .studio br {
+    display: none;
+  }
+  .studio br:after {
+    content: " ";
+  }
+  .studio p {
+    font-size: 15px;
+  }
+  .meta {
+    padding-bottom: 6px;
+    font-size: 11px;
+  }
+  .inks {
+    display: flex;
+    justify-content: space-between;
+    margin: 10px 0 6px;
+  }
+  .inks > div {
+    font-size: 12px;
+    gap: 4px;
+    padding: 6px 0;
+  }
+  .inks strong {
+    font-size: 11px;
+  }
+  .inks b {
+    width: 10px;
+    height: 10px;
+  }
+  .track {
+    height: 44px;
+    margin-bottom: 8px;
+  }
+  .cta {
+    font-size: 18px;
+    padding: 11px 18px;
+  }
+  .studio footer {
+    padding: 12px 0;
+  }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  .studio header,
+  .studio footer {
+    display: none;
+  }
+  .studio section {
+    padding: 12px 0;
+    gap: 5vw;
+  }
+  .panel {
+    width: 45vw;
+  }
+  .paper {
+    width: 36vw;
+  }
+  .studio h1 {
+    font-size: 32px;
+    margin: 8px 0;
+  }
+  .studio h1 br {
+    display: none;
+  }
+  .studio p {
+    font-size: 14px;
+  }
+  .inks {
+    margin: 6px 0;
+  }
+  .inks > div {
+    padding: 3px;
+  }
+  .track {
+    height: 44px;
+    margin-bottom: 4px;
+  }
+  .cta {
+    padding: 8px 12px;
+  }
+}
