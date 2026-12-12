@@ -1,17 +1,17 @@
 import type { Metadata, Viewport } from "next";
 import Press from "./Press";
-const title = "Blink Press — a daily print game";
+const title = "Double Take — two clues, one word";
 const description =
-  "Three inks, three taps. Line up today’s print and keep your edition.";
+  "Beat the clock. Find the word that fits both clues. One mistake ends the streak.";
 export const metadata: Metadata = {
   title: { absolute: title },
   description,
-  applicationName: "Blink Press",
+  applicationName: "Double Take",
   alternates: { canonical: "/blink" },
   openGraph: {
     title,
     description,
-    siteName: "Blink Press",
+    siteName: "Double Take",
     url: "/blink",
     images: ["/blink/card"],
   },
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
     images: ["/blink/card"],
   },
 };
-export const viewport: Viewport = { themeColor: "#e2e8df" };
+export const viewport: Viewport = { themeColor: "#19152b" };
 export default function Page() {
   return <Press />;
 }

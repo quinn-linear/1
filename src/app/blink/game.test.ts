@@ -1,36 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  edition,
-  score,
-  total,
-  position,
-  fish,
-  bonus,
-  caught,
-} from "./game.ts";
-test("same UTC challenge until midnight", () => {
-  const day = edition(new Date("2026-12-13T01:00:00+02:00"));
-  assert.deepEqual(day, edition(new Date("2026-12-12T00:00Z")));
-  assert.notEqual(day.seed, edition(new Date("2026-12-13T00:00Z")).seed);
-  const speeds = [0, 1, 2].map((i) => Math.abs(position(400, i, day.seed)));
-  assert.ok(speeds[0] > speeds[1] && speeds[1] > speeds[2]);
-});
-test("symmetric scoring rewards center and averages all three inks", () => {
-  assert.equal(score(-0.25), score(0.25));
-  assert.equal(score(0.02), 100);
-  assert.equal(score(1), 0);
-  assert.equal(total([0, 0, -1]), 67);
-});
-
-test("nine foil windows stay reachable and reward taking another chance", () => {
-  for (let i = 0; i < 9; i++) {
-    const site = fish(20800, i);
-    assert.ok(Math.abs(site.target) + site.radius < 1);
-    assert.ok(caught(site, site.target));
-    assert.ok(!caught(site, -site.target));
-    assert.ok(bonus(i + 1) > bonus(i));
+import { daily, deck, limit, run } from "./game.ts";
+test("each run deals every answer once, among four distinct choices", () => {
+  const cards = run(1234);
+  assert.equal(new Set(cards.map((c) => c.answer)).size, deck.length);
+  for (const c of cards) {
+    assert.equal(new Set(c.choices).size, 4);
+    assert.ok(c.choices.includes(c.answer));
+    assert.ok(c.clues.every(Boolean));
   }
-  assert.equal(bonus(0), 0);
-  assert.equal(bonus(9), 450);
+});
+test("UTC deck replays exactly and changes tomorrow", () => {
+  const a = daily("2026-12-12");
+  assert.equal(a.length, 20);
+  assert.deepEqual(a, daily("2026-12-12"));
+  assert.notDeepEqual(a, daily("2026-12-13"));
+  assert.notDeepEqual(run(6), run(7));
+});
+test("clock tightens but stays readable", () => {
+  assert.ok(limit(0) > limit(4));
+  assert.equal(limit(60), 1700);
 });

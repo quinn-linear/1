@@ -6,32 +6,26 @@ export function GET() {
         display: "flex",
         width: "100%",
         height: "100%",
-        background: "#fff8e6",
-        color: "#171932",
+        flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        flexDirection: "column",
+        background: "#19152b",
+        color: "#ffed60",
+        fontSize: 126,
+        fontWeight: 900,
+        letterSpacing: -7,
       }}
     >
-      <div style={{ display: "flex" }}>
-        {["#fa4732", "#0499bf", "#171932"].map((background) => (
-          <div
-            key={background}
-            style={{
-              width: 170,
-              height: 170,
-              borderRadius: 100,
-              background,
-              margin: "0 -15px",
-            }}
-          />
-        ))}
-      </div>
-      <div style={{ fontSize: 144, fontWeight: 900, letterSpacing: -9 }}>
-        Blink Press
-      </div>
-      <div style={{ fontSize: 36 }}>
-        Three inks. Three taps. One daily print.
+      DOUBLE TAKE
+      <div
+        style={{
+          display: "flex",
+          color: "#fff9ed",
+          fontSize: 46,
+          letterSpacing: 0,
+        }}
+      >
+        Two clues. One word. No second chances.
       </div>
     </div>,
     { width: 1200, height: 630 },

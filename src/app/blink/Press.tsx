@@ -1,23 +1,51 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import {
-  fish,
-  caught,
-  bonus,
-  edition,
-  inks,
-  colors,
-  position,
-  score,
-  total,
-  type Edition,
-} from "./game";
-import { makePrint } from "./art";
-import styles from "./press.module.css";
+import { useState, useRef, useEffect } from "react";
+import { daily, dayKey, run, limit } from "./game";
+import s from "./press.module.css";
 
-function bestOf(day: string, value = 0) {
+type Deal = {
+  day: string;
+  seed: number;
+  cards: ReturnType<typeof run>;
+  rival?: number;
+};
+function deal(mode: "today" | "mix" | "link"): Deal {
+  const params = new URLSearchParams(location.search);
+  const date = params.get("day") || "";
+  const day =
+    mode === "link" &&
+    /^20\d\d-\d\d-\d\d$/.test(date) &&
+    Number.isFinite(Date.parse(date))
+      ? date
+      : dayKey();
+  const code = Number(params.get("mix"));
+  const seed =
+    mode === "mix"
+      ? 1 + Math.floor(Math.random() * 2_000_000_000)
+      : mode === "link" &&
+          Number.isInteger(code) &&
+          code > 0 &&
+          code <= 2_000_000_000
+        ? code
+        : 0;
+  const cards = seed ? run(seed) : daily(day);
+  const rival = Number(params.get("beat"));
+  return {
+    day,
+    seed,
+    cards,
+    rival:
+      mode === "link" &&
+      params.has("beat") &&
+      Number.isInteger(rival) &&
+      rival >= 0 &&
+      rival <= cards.length
+        ? rival
+        : undefined,
+  };
+}
+function record(key: string, value = 0) {
   try {
-    const key = "blink:" + day;
     const best = Math.max(value, Number(localStorage.getItem(key)) || 0);
     if (value) localStorage.setItem(key, String(best));
     return best;
@@ -25,283 +53,302 @@ function bestOf(day: string, value = 0) {
     return value;
   }
 }
-
+function storage(d: Deal) {
+  return "doubletake:" + (d.seed ? "mix" : d.day);
+}
+type Round = {
+  deal: Deal;
+  index: number;
+  phase: "ready" | "live" | "hit" | "over" | "won";
+  choice?: string;
+  deadline: number;
+};
 export default function Press() {
-  const canvas = useRef<HTMLCanvasElement>(null),
-    needle = useRef<HTMLSpanElement>(null);
-  const action = useRef(() => {});
-  const [today, setToday] = useState<Edition>();
-  const [marks, setMarks] = useState<number[]>([]);
+  const [round, setRound] = useState<Round>();
+  const live = useRef<Round | null>(null);
+  const answer = useRef<(i: number) => void>(() => {});
+  const start = useRef<(d: Deal) => void>(() => {});
   const [best, setBest] = useState(0);
-  type Outcome = "lost" | "kept" | "crowned";
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const [count, setCount] = useState(0);
-  const bank = useRef(() => {});
-  const pass = marks.length,
-    done = outcome !== null,
-    hunting = pass === 3 && !done;
-  const site = fish(today?.seed ?? 0, count);
-  const points = total(marks) + bonus(count);
+  const meter = useRef<HTMLDivElement>(null);
+  const audio = useRef<AudioContext | null>(null);
+  const [sound, setSound] = useState(true);
+  const audible = useRef(true);
   useEffect(() => {
-    const context = canvas.current!.getContext("2d")!;
-    let current = edition(new Date()),
-      paint = makePrint(current),
-      hits: number[] = [],
-      start = performance.now(),
-      frame = 0,
-      offset = 0;
-    let streak = 0,
-      finished = false;
-    function draw(now: number) {
-      if (hits.length === 3) {
-        const site = fish(current.seed, streak);
-        offset =
-          -site.side * Math.cos((2 * Math.PI * (now - start)) / site.period);
-        needle.current!.style.left = 50 + offset * 47 + "%";
-        paint(context, hits, offset, streak, true);
-        frame = requestAnimationFrame(draw);
+    let frame = 0,
+      transition = 0;
+    function show(r: Round) {
+      live.current = r;
+      setRound(r);
+    }
+    function tone(ok: boolean, n: number) {
+      if (!audible.current || !window.AudioContext) return;
+      try {
+        const ctx = (audio.current ??= new AudioContext());
+        if (ctx.state === "suspended") void ctx.resume();
+        const o = ctx.createOscillator(),
+          g = ctx.createGain();
+        o.type = ok ? "sine" : "triangle";
+        o.frequency.value = ok ? 330 * 2 ** ((n % 12) / 12) : 190;
+        o.frequency.exponentialRampToValueAtTime(
+          ok ? o.frequency.value * 1.5 : 55,
+          ctx.currentTime + 0.13,
+        );
+        g.gain.value = 0.085;
+        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.22);
+        o.connect(g).connect(ctx.destination);
+        o.start();
+        o.stop(ctx.currentTime + 0.23);
+      } catch {
+        /* Audio is optional. */
+      }
+    }
+    function tick() {
+      const r = live.current;
+      if (!r || r.phase !== "live") return;
+      const remaining = (r.deadline - performance.now()) / limit(r.index);
+      if (remaining <= 0) {
+        answer.current(-1);
         return;
       }
-      offset = position(now - start, hits.length, current.seed);
-      needle.current!.style.left = 50 + offset * 47 + "%";
-      paint(context, hits, offset);
-      frame = requestAnimationFrame(draw);
-    }
-    function reset() {
-      const next = edition(new Date());
-      if (current.day !== next.day) {
-        current = next;
-        paint = makePrint(next);
+      if (meter.current) {
+        meter.current.style.transform = `scaleX(${remaining})`;
+        meter.current.style.background =
+          remaining < 0.28 ? "#ff594e" : "#cdff52";
       }
-      streak = 0;
-      finished = false;
-      setCount(0);
-      setOutcome(null);
-      setToday(current);
-      setBest(bestOf(current.day));
-      hits = [];
-      setMarks(hits);
-      start = performance.now();
-      draw(start);
+      frame = requestAnimationFrame(tick);
     }
-    function finish(result: Outcome) {
+    start.current = (d) => {
       cancelAnimationFrame(frame);
-      finished = true;
-      setOutcome(result);
-      setCount(streak);
-      paint(
-        context,
-        hits,
-        0,
-        streak,
-        false,
-        result === "lost" ? offset : undefined,
-      );
-      setBest(bestOf(current.day, total(hits) + bonus(streak)));
-    }
-    bank.current = () => {
-      if (!finished && hits.length === 3) finish("kept");
+      clearTimeout(transition);
+      setBest(record(storage(d)));
+      show({ deal: d, index: 0, phase: "ready", deadline: 0 });
     };
-    action.current = () => {
-      if (finished) {
-        reset();
-        return;
-      }
-      if (hits.length === 3) {
-        cancelAnimationFrame(frame);
-        if (!caught(fish(current.seed, streak), offset)) {
-          streak = 0;
-          finish("lost");
-          return;
-        }
-        streak++;
-        setCount(streak);
-        if (streak === 9) {
-          finish("crowned");
-          return;
-        }
-        start = performance.now();
-        draw(start);
-        return;
-      }
-      // Stamp the last visible frame, not a later sample taken after input latency.
-      hits = [...hits, offset];
-      setMarks(hits);
+    answer.current = (i) => {
+      const r = live.current;
+      if (!r || !["ready", "live"].includes(r.phase)) return;
       cancelAnimationFrame(frame);
-      if (hits.length === 3) {
-        start = performance.now();
-        draw(start);
-      } else {
-        start = performance.now();
-        draw(start);
+      const card = r.deal.cards[r.index];
+      const choice =
+        r.phase === "live" && performance.now() >= r.deadline
+          ? undefined
+          : card.choices[i];
+      const ok = choice === card.answer;
+      const score = r.index + Number(ok);
+      tone(ok, r.index);
+      if (ok) setBest(record(storage(r.deal), score));
+      if (!ok || score === r.deal.cards.length) {
+        show({ ...r, choice, phase: ok ? "won" : "over" });
+        return;
       }
+      show({ ...r, choice, phase: "hit" });
+      transition = window.setTimeout(() => {
+        show({
+          deal: r.deal,
+          index: score,
+          phase: "live",
+          deadline: performance.now() + limit(score),
+        });
+        frame = requestAnimationFrame(tick);
+      }, 300);
     };
     function key(e: KeyboardEvent) {
-      if (
-        e.code !== "Space" ||
-        e.altKey ||
-        e.ctrlKey ||
-        e.metaKey ||
-        (e.target instanceof HTMLElement && e.target.closest("[data-share]"))
-      )
-        return;
-      e.preventDefault();
-      if (!e.repeat) action.current();
+      if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+      const r = live.current;
+      if (!r) return;
+      if (/^[1-4]$/.test(e.key)) {
+        e.preventDefault();
+        answer.current(Number(e.key) - 1);
+      } else if (
+        e.code === "Space" &&
+        (r.phase === "over" || r.phase === "won") &&
+        !(e.target instanceof HTMLElement && e.target.closest("[data-extra]"))
+      ) {
+        e.preventDefault();
+        start.current(r.deal);
+      }
     }
-    reset();
+    start.current(deal("link"));
     window.addEventListener("keydown", key);
     return () => {
       cancelAnimationFrame(frame);
+      clearTimeout(transition);
       window.removeEventListener("keydown", key);
+      void audio.current?.close();
+      audio.current = null;
     };
   }, []);
+  if (!round) return <main className={s.stage} />;
+  const { deal: d, index, phase, choice } = round;
+  const card = d.cards[index];
+  const won = phase === "won",
+    ended = won || phase === "over",
+    marked = ended || phase === "hit";
+  const streak = index + Number(won || phase === "hit");
+  const result = `DOUBLE TAKE · ${d.seed ? "Shuffle" : d.day}\n${streak}/${d.cards.length} ${won ? "👑" : choice ? "💥" : "⏱"} · ${won ? "Can you match me?" : "Can you beat me?"}`;
+  function share() {
+    const intent = new URL("https://twitter.com/intent/tweet");
+    intent.searchParams.set("text", result);
+    if (location.protocol === "https:") {
+      const url = new URL("/blink", location.origin);
+      url.searchParams.set(d.seed ? "mix" : "day", String(d.seed || d.day));
+      url.searchParams.set("beat", String(streak));
+      intent.searchParams.set("url", url.href);
+    }
+    window.open(intent.href, "_blank", "noopener,noreferrer");
+  }
   function save() {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1200;
+    canvas.height = 1200;
+    const c = canvas.getContext("2d")!;
+    c.fillStyle = "#19152b";
+    c.fillRect(0, 0, 1200, 1200);
+    c.textAlign = "center";
+    function line(text: string, y: number, size: number, color: string) {
+      c.fillStyle = color;
+      c.font = `900 ${size}px Arial,sans-serif`;
+      c.fillText(text, 600, y, 1080);
+    }
+    line("DOUBLE TAKE", 170, 120, "#ffed60");
+    line(`${streak} IN A ROW`, 345, 106, "#cdff52");
+    line(won ? "I CLEARED THE DECK" : "THIS ONE GOT ME", 460, 45, "white");
+    card.clues.forEach((v, i) => {
+      c.fillStyle = i ? "#ff91c2" : "#96e6ff";
+      c.fillRect(60, 515 + i * 180, 1080, 155);
+      line(v, 616 + i * 180, 70, "#19152b");
+    });
+    line("ONE WORD. WHAT IS IT?", 987, 63, "#ffed60");
+    line(
+      d.seed ? `SHUFFLE / ${d.seed}` : `DAILY / ${d.day}`,
+      1110,
+      42,
+      "white",
+    );
     const link = document.createElement("a");
-    link.download = `blink-${today?.day}-${points}.png`;
-    link.href = canvas.current!.toDataURL();
+    link.download = `double-take-${streak}.png`;
+    link.href = canvas.toDataURL();
     link.click();
   }
-  const result = `Blink Press · ${today?.day}\n${points} pts · 🐟 ${count}/9 · ${marks.map((v, i) => ["🟥", "🟦", "⬛"][i] + score(v)).join(" ")}\n`;
-  function share() {
-    const url = new URL("https://twitter.com/intent/tweet");
-    url.searchParams.set("text", result);
-    if (location.protocol === "https:")
-      url.searchParams.set("url", location.origin + "/blink");
-    window.open(url.href, "_blank", "noopener,noreferrer");
-  }
-  const controls = {
-    onPointerDown(event: React.PointerEvent<HTMLButtonElement>) {
-      if (event.isPrimary && event.button === 0) action.current();
-    },
-    // Keyboard and assistive activation have no preceding pointer event.
-    onClick(event: React.MouseEvent<HTMLButtonElement>) {
-      if (event.detail === 0) action.current();
-    },
-  };
   return (
-    <main className={styles.studio}>
-      <header>
-        <div className={styles.logo}>
-          <i />
-          <i />
-          <i />
-        </div>
-        Blink Press<span>DAILY PRINT &nbsp; / &nbsp; {today?.day}</span>
-      </header>
-      <section>
-        <button
-          className={styles.paper}
-          disabled={done}
-          {...controls}
-          aria-label={hunting ? "Catch fish" : "Stamp current ink"}
-        >
-          <canvas ref={canvas} width="1200" height="1440" />
-        </button>
-        <div className={styles.panel}>
-          <div className={styles.meta}>
-            <span>
-              {done
-                ? "FINAL PROOF"
-                : hunting
-                  ? `FOIL ${count}/9 · INK ${total(marks)}`
-                  : `INK 0${pass + 1} / 03`}
-            </span>
-            <span>BEST &nbsp;{best || "—"}</span>
-          </div>
-          <div aria-live="polite">
-            <h1 className={hunting || done ? styles.huntTitle : undefined}>
-              {done ? (
-                <>
-                  {points} <small>pts</small>
-                </>
-              ) : hunting ? (
-                <>{count ? `+${bonus(count)} at risk` : "Gone fishing."}</>
-              ) : (
-                <>
-                  Catch the <br />
-                  center<span style={{ color: colors[pass] }}>.</span>
-                </>
-              )}
-            </h1>
-            <p>
-              {done
-                ? outcome === "lost"
-                  ? "Ink spill! Foil lost. Your ink score stays."
-                  : outcome === "crowned"
-                    ? "All nine! The crown is yours."
-                    : `${today?.title} · ${count} gold fish kept.`
-                : hunting
-                  ? count
-                    ? "Tap inside gold again or keep your print. One miss wipes all foil."
-                    : "Tap or press Space when the dot enters gold. Catch nine fish to crown the cat."
-                  : "Tap the print or press Space when the moving dot crosses the center line."}
-            </p>
-          </div>
-          {hunting ? (
-            <div className={styles.chain}>
-              {Array.from({ length: 9 }, (_, i) => (
-                <i key={i} data-gold={i < count} />
-              ))}
-            </div>
-          ) : (
-            <div className={styles.inks}>
-              {inks.map((ink, i) => (
-                <div key={ink} style={{ opacity: i > pass ? 0.5 : 1 }}>
-                  <b style={{ background: colors[i] }} />
-                  {ink}
-                  <strong>
-                    {i < pass ? score(marks[i]) : i === pass ? "NOW" : "—"}
-                  </strong>
-                </div>
-              ))}
-            </div>
-          )}
-          <div
-            hidden={done}
-            className={`${styles.track} ${hunting ? styles.hunt : ""}`}
+    <main className={s.stage}>
+      <section className={s.game}>
+        <header>
+          <h1>
+            DOUBLE <em>TAKE</em>
+          </h1>
+          <button
+            data-extra
+            aria-label="Sound"
+            aria-pressed={sound}
+            onClick={() => {
+              audible.current = !sound;
+              setSound(!sound);
+            }}
           >
-            {hunting && (
-              <b
-                className={styles.zone}
-                style={{
-                  left: 50 + 47 * site.target + "%",
-                  width: 94 * site.radius + "%",
-                }}
-              />
-            )}
-            <span
-              ref={needle}
-              style={{ background: hunting ? colors[2] : colors[pass] }}
-            />
-          </div>
-          <button className={styles.cta} {...controls}>
-            {done
-              ? "Print again"
-              : hunting
-                ? `Catch #${count + 1} · +${bonus(count + 1) - bonus(count)}`
-                : "Stamp " + inks[pass]}{" "}
-            <span>{done ? "↻" : "↓"}</span>
+            Sound {sound ? "on" : "off"}
           </button>
-          {hunting && (
-            <button
-              data-share
-              className={styles.bank}
-              onClick={() => bank.current()}
-            >
-              Keep print · {points} pts
-            </button>
-          )}
-          {done && (
-            <div data-share className={styles.share}>
-              <button onClick={save}>Save PNG ↓</button>
-              <button onClick={share}>Share on X ↗</button>
-            </div>
+        </header>
+        <div className={s.stats}>
+          <span>{d.seed ? "SHUFFLE" : `DAILY · ${d.day}`}</span>
+          <strong key={streak}>
+            {streak} <small>IN A ROW</small>
+          </strong>
+          <span>
+            {d.rival !== undefined
+              ? `${d.rival === d.cards.length ? "MATCH" : "BEAT"} ${d.rival}`
+              : `BEST ${best}`}
+          </span>
+        </div>
+        <div className={s.clock}>
+          {phase === "live" ? (
+            <div ref={meter} />
+          ) : (
+            <div
+              style={{ background: phase === "over" ? "#ff594e" : "#cdff52" }}
+            />
           )}
         </div>
+        <div className={s.prompt} aria-live="polite">
+          {ended
+            ? won
+              ? "Clean sweep!"
+              : choice
+                ? `You picked ${choice}.`
+                : "Time’s up!"
+            : phase === "hit"
+              ? `${card.answer} fits both!`
+              : phase === "ready"
+                ? "Which word fits BOTH clues?"
+                : `Find the link · ${index + 1}/${d.cards.length}`}
+        </div>
+        <div className={s.pair} key={index}>
+          {card.clues.map((clue, i) => (
+            <div key={i}>
+              <small>0{i + 1}</small>
+              {clue}
+            </div>
+          ))}
+          <b>&</b>
+        </div>
+        {!ended ? (
+          <>
+            <div className={s.choices}>
+              {card.choices.map((word, i) => (
+                <button
+                  key={i}
+                  disabled={marked}
+                  data-right={marked && word === card.answer}
+                  onClick={() => answer.current(i)}
+                >
+                  <kbd>{i + 1}</kbd>
+                  {word}
+                </button>
+              ))}
+            </div>
+            <p>
+              {phase === "ready"
+                ? "Tap or press 1–4. The clock starts after this one."
+                : "One miss ends your streak. The clock gets faster."}
+            </p>
+          </>
+        ) : (
+          <div className={s.end}>
+            <div className={s.solution}>
+              {card.answer}
+              <small>
+                {d.rival !== undefined
+                  ? streak > d.rival
+                    ? "YOU WIN"
+                    : streak === d.rival
+                      ? "TIED"
+                      : "TRY AGAIN"
+                  : won
+                    ? "DECK CLEARED"
+                    : "FITS BOTH"}
+              </small>
+            </div>
+            <div className={s.actions}>
+              <button onClick={() => start.current(d)}>Retry ↻</button>
+              <button data-extra onClick={() => start.current(deal("mix"))}>
+                New deck →
+              </button>
+            </div>
+            <div className={s.links} data-extra>
+              <button onClick={save}>Save puzzle</button>
+              <button onClick={share}>Challenge on X ↗</button>
+            </div>
+          </div>
+        )}
+        {phase === "ready" && (
+          <div className={s.links} data-extra>
+            <button
+              onClick={() => start.current(deal(d.seed ? "today" : "mix"))}
+            >
+              {d.seed ? "Play today’s 20" : "Shuffle all 72"} →
+            </button>
+          </div>
+        )}
       </section>
-      <footer>
-        THREE-COLOR RISOGRAPH <span>NEW EDITION AT 00:00 UTC</span>
-      </footer>
     </main>
   );
 }
