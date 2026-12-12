@@ -2,15 +2,14 @@ import { WORLD_W, planetPos, type Planet } from "@/lib/sling/course";
 import { mulberry32 } from "@/lib/sling/rng";
 import { decayProgress, launchDirection, type GameState } from "@/lib/sling/sim";
 
-/** Three riso inks on cream stock; overlaps darken like overprinted ink. */
+/** Graphite on drafting paper: one ink in a few weights, no colour. */
 export const INK = {
-  paper: "#f4ecda",
-  blue: "#2c4bb0",
-  pink: "#ff4f9a",
-  yellow: "#ffc61a",
+  paper: "#f2f2f0",
+  ink: "#26272b",
+  pencil: "#606369",
+  faint: "#c3c5c9",
+  ghost: "#dddedf",
 };
-export const PLANET_INKS = [INK.pink, INK.blue, INK.yellow] as const;
-const SHADE_INKS = [INK.blue, INK.pink, INK.pink] as const;
 
 export interface View {
   /** CSS pixels. */
@@ -31,7 +30,6 @@ interface Particle {
   vy: number;
   life: number;
   max: number;
-  color: string;
   size: number;
 }
 interface Ring {
@@ -41,7 +39,7 @@ interface Ring {
   r1: number;
   life: number;
   max: number;
-  color: string;
+  dashed: boolean;
 }
 interface Floater {
   x: number;
@@ -49,7 +47,6 @@ interface Floater {
   text: string;
   life: number;
   max: number;
-  color: string;
 }
 
 export interface Fx {
@@ -62,21 +59,22 @@ export interface Fx {
 
 export const newFx = (): Fx => ({ particles: [], rings: [], floaters: [], trail: [], shake: 0 });
 
-export function burst(fx: Fx, x: number, y: number, count: number, colors: readonly string[], speed: number) {
+/** Graphite dust: a few small specks thrown off an impact. */
+export function burst(fx: Fx, x: number, y: number, count: number, speed: number) {
   for (let i = 0; i < count; i++) {
     const a = Math.random() * Math.PI * 2;
     const v = speed * (0.35 + Math.random() * 0.65);
     const max = 0.45 + Math.random() * 0.45;
-    fx.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: max, max, color: colors[i % colors.length], size: 1.5 + Math.random() * 2.5 });
+    fx.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: max, max, size: 0.8 + Math.random() * 1.6 });
   }
 }
 
-export function ring(fx: Fx, x: number, y: number, r0: number, r1: number, color: string, max = 0.5) {
-  fx.rings.push({ x, y, r0, r1, life: max, max, color });
+export function ring(fx: Fx, x: number, y: number, r0: number, r1: number, dashed = false, max = 0.5) {
+  fx.rings.push({ x, y, r0, r1, life: max, max, dashed });
 }
 
-export function floater(fx: Fx, x: number, y: number, text: string, color: string) {
-  fx.floaters.push({ x, y, text, life: 0.9, max: 0.9, color });
+export function floater(fx: Fx, x: number, y: number, text: string) {
+  fx.floaters.push({ x, y, text, life: 1.1, max: 1.1 });
 }
 
 export function updateFx(fx: Fx, dt: number) {
@@ -92,163 +90,193 @@ export function updateFx(fx: Fx, dt: number) {
   fx.rings = fx.rings.filter((r) => r.life > 0);
   for (const f of fx.floaters) {
     f.life -= dt;
-    f.y -= dt * 40;
+    f.y -= dt * 22;
   }
   fx.floaters = fx.floaters.filter((f) => f.life > 0);
   fx.shake = Math.max(0, fx.shake - dt * 30);
 }
 
-// Halftone tiles, built once per ink/density/scale and reused every frame.
-const tiles = new Map<string, HTMLCanvasElement>();
-function tile(color: string, cell: number, dot: number): HTMLCanvasElement {
-  const key = `${color}/${cell}/${dot}`;
-  let c = tiles.get(key);
-  if (!c) {
-    c = document.createElement("canvas");
-    c.width = c.height = cell * 2;
-    const g = c.getContext("2d")!;
-    g.fillStyle = color;
-    // A staggered grid reads as a real halftone screen rather than graph paper.
-    for (const [x, y] of [[0.5, 0.5], [1.5, 1.5], [1.5, 0.5], [0.5, 1.5]] as const) {
-      const stagger = y > 1 ? 0.5 : 0;
-      g.beginPath();
-      g.arc(((x + stagger) % 2) * cell, y * cell, dot, 0, Math.PI * 2);
-      g.fill();
-    }
-    tiles.set(key, c);
-  }
-  return c;
-}
-
-const patterns = new WeakMap<CanvasRenderingContext2D, Map<string, CanvasPattern>>();
-export function halftone(ctx: CanvasRenderingContext2D, color: string, density: "light" | "dense"): CanvasPattern {
-  let cache = patterns.get(ctx);
-  if (!cache) patterns.set(ctx, (cache = new Map()));
-  const key = `${color}/${density}`;
-  let p = cache.get(key);
-  if (!p) {
-    p = ctx.createPattern(tile(color, 6, density === "light" ? 1.35 : 2.35), "repeat")!;
-    cache.set(key, p);
-  }
-  return p;
-}
-
 let grainTile: HTMLCanvasElement | null = null;
-/** Paper grain as an image URL: it sits in a static layer over the canvas, so it costs nothing per frame. */
+/** Paper tooth as an image URL: it sits in a static layer over the canvas, so it costs nothing per frame. */
 export function grainUrl(): string {
   if (!grainTile) {
     grainTile = document.createElement("canvas");
-    grainTile.width = grainTile.height = 160;
+    grainTile.width = grainTile.height = 180;
     const g = grainTile.getContext("2d")!;
-    const img = g.createImageData(160, 160);
-    const rand = mulberry32(7);
+    const img = g.createImageData(180, 180);
+    const rand = mulberry32(11);
     for (let i = 0; i < img.data.length; i += 4) {
       const v = rand();
-      img.data[i] = img.data[i + 1] = img.data[i + 2] = v > 0.5 ? 60 : 255;
-      img.data[i + 3] = v > 0.93 ? 34 : v < 0.05 ? 40 : 0;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v > 0.5 ? 40 : 255;
+      img.data[i + 3] = v > 0.94 ? 22 : v < 0.04 ? 46 : 0;
     }
     g.putImageData(img, 0, 0);
   }
   return grainTile.toDataURL("image/png");
 }
 
-export function drawPlanet(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, ink: 0 | 1 | 2, alpha = 1) {
+const TAU = Math.PI * 2;
+
+/** Half an ellipse (front solid, back dashed), the way a draughtsman shows hidden lines. */
+function ellipseHalves(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, rot: number, frontIsLower: boolean, weight: number, alpha: number) {
+  if (rx < 0.4 || ry < 0.4) {
+    ctx.beginPath();
+    ctx.moveTo(x - Math.sin(rot) * -ry, y + Math.cos(rot) * -ry);
+    ctx.lineTo(x - Math.sin(rot) * ry, y + Math.cos(rot) * ry);
+    ctx.stroke();
+    return;
+  }
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.globalCompositeOperation = "multiply";
+  ctx.lineWidth = weight;
+  ctx.setLineDash([]);
   ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.save();
-  ctx.clip();
-  // Flat tint of the planet's ink, a fine screen of the same ink for texture.
-  ctx.globalAlpha = alpha * 0.42;
-  ctx.fillStyle = PLANET_INKS[ink];
-  ctx.fillRect(x - r, y - r, r * 2, r * 2);
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = halftone(ctx, PLANET_INKS[ink], "light");
-  ctx.fillRect(x - r, y - r, r * 2, r * 2);
-  // Shadow crescent in the second ink, off-register like a two-pass print.
+  ctx.ellipse(x, y, rx, ry, rot, frontIsLower ? 0 : Math.PI, frontIsLower ? Math.PI : TAU);
+  ctx.stroke();
+  ctx.globalAlpha = alpha * 0.8;
+  ctx.lineWidth = weight * 0.8;
+  ctx.setLineDash([3, 3]);
   ctx.beginPath();
-  ctx.rect(x - r - 2, y - r - 2, r * 2 + 4, r * 2 + 4);
-  ctx.arc(x - r * 0.32, y - r * 0.38, r * 1.02, 0, Math.PI * 2);
-  ctx.fillStyle = halftone(ctx, SHADE_INKS[ink], "dense");
-  ctx.fill("evenodd");
-  ctx.restore();
-  ctx.lineWidth = 1.6;
-  ctx.strokeStyle = INK.blue;
-  ctx.beginPath();
-  ctx.arc(x + 1.1, y + 0.8, r, 0, Math.PI * 2);
+  ctx.ellipse(x, y, rx, ry, rot, frontIsLower ? Math.PI : 0, frontIsLower ? TAU : Math.PI);
   ctx.stroke();
   ctx.restore();
 }
 
+/**
+ * A planet drawn as a construction sketch. Three kinds, picked by `kind`:
+ * 0 a wireframe globe whose meridians turn, 1 a disc hatched at 45 degrees, 2 a sphere with a tilted ring.
+ */
+export function drawPlanet(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, kind: 0 | 1 | 2, alpha = 1, t = 0, weight = 1) {
+  ctx.save();
+  ctx.strokeStyle = INK.ink;
+  ctx.lineCap = "round";
+  // Paper inside, so lines behind the planet don't show through.
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = INK.paper;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.fill();
+  const w = 1.25 * weight;
+  if (kind === 0) {
+    const tilt = -0.32;
+    ellipseHalves(ctx, x, y, r, r * 0.34, tilt, true, w * 0.85, alpha);
+    for (let k = 0; k < 3; k++) {
+      const phase = t * 0.55 + (k * Math.PI) / 3;
+      const rx = r * Math.abs(Math.cos(phase));
+      ellipseHalves(ctx, x, y, rx, r, tilt, Math.sin(phase) > 0, w * 0.85, alpha);
+    }
+  } else if (kind === 1) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, r - 0.5, 0, TAU);
+    ctx.clip();
+    ctx.lineWidth = w * 0.9;
+    const gap = Math.max(4, r / 3.2);
+    // Hatching fills the lower-left half, like the shaded side of the mark.
+    for (let c = gap * 0.6; c < r * 1.42; c += gap) {
+      ctx.beginPath();
+      ctx.moveTo(x - r * 2, y - r * 2 + c);
+      ctx.lineTo(x + r * 2, y + r * 2 + c);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.globalAlpha = alpha * 0.7;
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(x - r * 1.25, y - r * 1.25);
+    ctx.lineTo(x + r * 1.25, y + r * 1.25);
+    ctx.stroke();
+  } else {
+    const tilt = 0.38;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.clip();
+    ellipseHalves(ctx, x, y, r, r * 0.22, tilt, true, w * 0.7, alpha * 0.7);
+    ctx.restore();
+    // The ring: back half hidden by the body, front half over it.
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * 1.7, r * 0.42, tilt, 0, Math.PI);
+    ctx.stroke();
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.globalAlpha = alpha * 0.55;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * 1.7, r * 0.42, tilt, Math.PI, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.globalAlpha = alpha;
+  ctx.setLineDash([]);
+  ctx.lineWidth = w * 1.15;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** A small four-point mark, sketched in outline. */
 export function drawSparkle(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, rot: number) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(rot);
   ctx.beginPath();
   for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    const r = i % 2 === 0 ? size : size * 0.34;
+    const a = (i / 8) * TAU;
+    const r = i % 2 === 0 ? size : size * 0.3;
     ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
   }
   ctx.closePath();
-  ctx.globalCompositeOperation = "multiply";
-  ctx.fillStyle = INK.yellow;
+  ctx.fillStyle = INK.paper;
   ctx.fill();
-  ctx.translate(0.9, 0.7);
-  ctx.lineWidth = 1.3;
-  ctx.strokeStyle = INK.blue;
+  ctx.lineWidth = 1.1;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = INK.ink;
   ctx.stroke();
   ctx.restore();
 }
 
-function drawBackdrop(ctx: CanvasRenderingContext2D, v: View, s: number) {
-  const wh = worldHeight(v);
-  // A huge, slow halftone sun for depth.
-  const sunY = (((-v.camY * 0.12) % 1400) + 1400) % 1400 - 300;
-  ctx.save();
-  ctx.globalCompositeOperation = "multiply";
-  ctx.globalAlpha = 0.55;
+/** An arrowhead at (x, y) pointing along angle a. */
+export function arrowHead(ctx: CanvasRenderingContext2D, x: number, y: number, a: number, size = 6) {
   ctx.beginPath();
-  ctx.arc(WORLD_W * 0.86 * s, sunY * s, 150 * s, 0, Math.PI * 2);
-  ctx.fillStyle = halftone(ctx, INK.yellow, "light");
-  ctx.fill();
-  ctx.restore();
-  // Speckle stars at half parallax, generated per band so they never pop.
-  const par = v.camY * 0.5;
-  const band = 220;
-  const first = Math.floor(par / band) - 1;
-  const last = Math.floor((par + wh) / band) + 1;
-  ctx.fillStyle = INK.blue;
-  ctx.globalAlpha = 0.45;
-  for (let b = first; b <= last; b++) {
-    const rand = mulberry32((b * 2654435761) >>> 0);
-    for (let i = 0; i < 9; i++) {
-      const x = rand() * WORLD_W;
-      const y = b * band + rand() * band - par;
-      const r = rand() < 0.15 ? 1.6 : 0.9;
-      ctx.beginPath();
-      ctx.arc(x * s, y * s, r * s, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  ctx.globalAlpha = 1;
-  // A printer's ruler down the left margin.
-  ctx.strokeStyle = INK.blue;
-  ctx.globalAlpha = 0.35;
+  ctx.moveTo(x, y);
+  ctx.lineTo(x - Math.cos(a - 0.42) * size, y - Math.sin(a - 0.42) * size);
+  ctx.moveTo(x, y);
+  ctx.lineTo(x - Math.cos(a + 0.42) * size, y - Math.sin(a + 0.42) * size);
+  ctx.stroke();
+}
+
+const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+export const planetLabel = (i: number) => (i < LETTERS.length ? LETTERS[i] : `${LETTERS[i % LETTERS.length]}${Math.floor(i / LETTERS.length)}`);
+
+function drawBackdrop(ctx: CanvasRenderingContext2D, v: View, s: number, hand: string) {
+  const wh = worldHeight(v);
+  // Margin ruler with pencilled altitudes.
+  ctx.save();
+  ctx.strokeStyle = INK.faint;
+  ctx.fillStyle = INK.pencil;
   ctx.lineWidth = 1;
+  ctx.font = `15px ${hand}`;
+  ctx.textBaseline = "middle";
   const step = 40;
   const from = Math.floor(v.camY / step) * step;
   for (let y = from; y < v.camY + wh + step; y += step) {
     const sy = (y - v.camY) * s;
-    const long = Math.round(y / step) % 5 === 0;
+    const n = Math.round(-y / step);
+    const long = n % 5 === 0;
     ctx.beginPath();
     ctx.moveTo(0, sy);
-    ctx.lineTo(long ? 12 : 6, sy);
+    ctx.lineTo(long ? 14 : 6, sy);
     ctx.stroke();
+    if (long && n > 0) {
+      ctx.globalAlpha = 0.75;
+      ctx.fillText(String(n * 4), 18, sy);
+      ctx.globalAlpha = 1;
+    }
   }
-  ctx.globalAlpha = 1;
+  ctx.restore();
 }
 
 export interface DrawOptions {
@@ -257,20 +285,22 @@ export interface DrawOptions {
   fx: Fx;
   now: number;
   font: string;
+  hand: string;
   guide: boolean;
   reduced: boolean;
 }
 
 export function drawScene(ctx: CanvasRenderingContext2D, o: DrawOptions) {
-  const { game: g, view: v, fx, now } = o;
+  const { game: g, view: v, fx, now, hand } = o;
   const s = worldScale(v);
   const wh = worldHeight(v);
+  const spin = o.reduced ? 0 : now / 1000;
   ctx.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
-  ctx.globalCompositeOperation = "source-over";
   ctx.globalAlpha = 1;
+  ctx.setLineDash([]);
   ctx.fillStyle = INK.paper;
   ctx.fillRect(0, 0, v.w, v.h);
-  drawBackdrop(ctx, v, s);
+  drawBackdrop(ctx, v, s, hand);
 
   ctx.save();
   if (fx.shake > 0 && !o.reduced) ctx.translate((Math.random() - 0.5) * fx.shake, (Math.random() - 0.5) * fx.shake);
@@ -278,30 +308,63 @@ export function drawScene(ctx: CanvasRenderingContext2D, o: DrawOptions) {
   ctx.translate(0, -v.camY);
 
   const planets = g.course.planets;
-  const top = v.camY - 120;
-  const bottom = v.camY + wh + 120;
+  const top = v.camY - 140;
+  const bottom = v.camY + wh + 140;
   const lo = Math.max(0, g.planet - 8);
   const hi = Math.min(planets.length - 1, g.planet + 10);
   const pos: { x: number; y: number; p: Planet; i: number }[] = [];
   for (let i = lo; i <= hi; i++) {
     const p = planets[i];
     if (p.y < top || p.y > bottom) continue;
-    const c = planetPos(p, g.t);
-    pos.push({ ...c, p, i });
+    pos.push({ ...planetPos(p, g.t), p, i });
   }
 
-  // Wells of planets still ahead.
-  ctx.lineWidth = 1.4;
+  // Construction lines: an axis through every planet, and the 45 degree guide.
+  ctx.save();
+  ctx.strokeStyle = INK.ghost;
+  ctx.lineWidth = 0.8;
+  for (const { x, y, p, i } of pos) {
+    ctx.beginPath();
+    ctx.moveTo(-20, y);
+    ctx.lineTo(WORLD_W + 20, y);
+    ctx.moveTo(x, y - p.capture - 26);
+    ctx.lineTo(x, y + p.capture + 26);
+    if (i % 3 === 1) {
+      const d = p.capture + 40;
+      ctx.moveTo(x - d * 0.707, y - d * 0.707);
+      ctx.lineTo(x + d * 0.707, y + d * 0.707);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Wells still ahead, dashed, with a pencilled letter.
   for (const { x, y, p, i } of pos) {
     if (i <= g.hops || i === g.planet) continue;
     ctx.save();
-    ctx.globalAlpha = 0.7;
-    ctx.strokeStyle = PLANET_INKS[p.ink] === INK.yellow ? INK.blue : PLANET_INKS[p.ink];
-    ctx.setLineDash([3, 6]);
-    ctx.lineDashOffset = ((now / 60) % 9) * (i % 2 ? 1 : -1);
+    ctx.strokeStyle = INK.pencil;
+    ctx.globalAlpha = 0.85;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 5]);
+    ctx.lineDashOffset = o.reduced ? 0 : ((now / 70) % 9) * (i % 2 ? 1 : -1);
     ctx.beginPath();
-    ctx.arc(x, y, p.capture, 0, Math.PI * 2);
+    ctx.arc(x, y, p.capture, 0, TAU);
     ctx.stroke();
+    ctx.setLineDash([]);
+    // Ticks where the axes cross the well.
+    ctx.lineWidth = 1;
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(a) * (p.capture - 4), y + Math.sin(a) * (p.capture - 4));
+      ctx.lineTo(x + Math.cos(a) * (p.capture + 4), y + Math.sin(a) * (p.capture + 4));
+      ctx.stroke();
+    }
+    ctx.fillStyle = INK.pencil;
+    ctx.font = `19px ${hand}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(planetLabel(i), x - p.capture * 0.78, y - p.capture * 0.78);
     ctx.restore();
   }
 
@@ -310,11 +373,10 @@ export function drawScene(ctx: CanvasRenderingContext2D, o: DrawOptions) {
     if (g.collected[i]) continue;
     const st = g.course.stars[i];
     if (st.y < top || st.y > bottom) continue;
-    const pulse = o.reduced ? 0 : Math.sin(now / 260 + i) * 1.2;
-    drawSparkle(ctx, st.x, st.y, 9 + pulse, o.reduced ? 0 : now / 1400 + i);
+    drawSparkle(ctx, st.x, st.y, 8, spin * 0.6 + i);
   }
 
-  // Current orbit, tightening as it decays.
+  // Current orbit, and the time left as an arrowed arc around it.
   if (g.phase === "orbit" || g.phase === "ready") {
     const p = planets[g.planet];
     const c = planetPos(p, g.t);
@@ -322,21 +384,24 @@ export function drawScene(ctx: CanvasRenderingContext2D, o: DrawOptions) {
     const danger = k > 0.62;
     const blink = danger && Math.floor(now / (k > 0.82 ? 70 : 130)) % 2 === 0;
     ctx.save();
-    ctx.globalCompositeOperation = "multiply";
-    ctx.strokeStyle = blink ? INK.pink : INK.blue;
-    ctx.globalAlpha = 0.85;
-    ctx.lineWidth = danger ? 2.4 : 1.6;
+    ctx.strokeStyle = INK.ink;
+    ctx.globalAlpha = 0.9;
+    ctx.lineWidth = danger ? 1.8 : 1.2;
+    if (blink) ctx.setLineDash([2, 4]);
     ctx.beginPath();
-    ctx.arc(c.x, c.y, g.radius, 0, Math.PI * 2);
+    ctx.arc(c.x, c.y, g.radius, 0, TAU);
     ctx.stroke();
-    if (g.phase === "orbit") {
-      // Remaining time as a thick arc just outside the ring.
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = INK.pink;
-      ctx.globalAlpha = 0.9;
+    ctx.setLineDash([]);
+    if (g.phase === "orbit" && k < 1) {
+      const R = g.radius + 9;
+      const a0 = -Math.PI / 2;
+      const a1 = a0 + (1 - k) * TAU * 0.96;
+      ctx.lineWidth = 1.1;
+      ctx.globalAlpha = 0.8;
       ctx.beginPath();
-      ctx.arc(c.x, c.y, g.radius + 5, -Math.PI / 2, -Math.PI / 2 + (1 - k) * Math.PI * 2);
+      ctx.arc(c.x, c.y, R, a0, a1);
       ctx.stroke();
+      arrowHead(ctx, c.x + Math.cos(a1) * R, c.y + Math.sin(a1) * R, a1 + Math.PI / 2, 5);
     }
     ctx.restore();
   }
@@ -344,37 +409,38 @@ export function drawScene(ctx: CanvasRenderingContext2D, o: DrawOptions) {
   for (const { x, y, p, i } of pos) {
     const visited = i < g.planet || (i <= g.hops && i !== g.planet);
     const danger = i === g.planet && g.phase === "orbit" && decayProgress(g) > 0.82;
-    const wob = danger && !o.reduced ? Math.sin(now / 30) * 0.8 : 0;
-    drawPlanet(ctx, x + wob, y, p.r, p.ink, visited ? 0.45 : 1);
+    const wob = danger && !o.reduced ? Math.sin(now / 30) * 0.7 : 0;
+    drawPlanet(ctx, x + wob, y, p.r, p.ink, visited ? 0.35 : 1, spin + i, 1);
   }
 
-  // Aim guide for the opening hops.
+  // Aim guide for the opening hops: a dashed line with an arrow.
   if (o.guide && (g.phase === "ready" || g.phase === "orbit")) {
     const d = launchDirection(g);
+    const a = Math.atan2(d.y, d.x);
     ctx.save();
-    ctx.strokeStyle = INK.blue;
-    ctx.globalAlpha = 0.55;
-    ctx.lineWidth = 2;
-    ctx.lineCap = "round";
-    ctx.setLineDash([0.1, 8]);
+    ctx.strokeStyle = INK.pencil;
+    ctx.globalAlpha = 0.7;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 6]);
     ctx.beginPath();
     ctx.moveTo(g.x + d.x * 12, g.y + d.y * 12);
-    ctx.lineTo(g.x + d.x * 230, g.y + d.y * 230);
+    ctx.lineTo(g.x + d.x * 210, g.y + d.y * 210);
     ctx.stroke();
+    ctx.setLineDash([]);
+    arrowHead(ctx, g.x + d.x * 210, g.y + d.y * 210, a, 7);
     ctx.restore();
   }
 
-  // Trail.
+  // Trail: a fading pencil line.
   const t = fx.trail;
   if (t.length > 1) {
     ctx.save();
-    ctx.globalCompositeOperation = "multiply";
-    ctx.strokeStyle = INK.pink;
+    ctx.strokeStyle = INK.ink;
     ctx.lineCap = "round";
     for (let i = 1; i < t.length; i++) {
       const k = i / t.length;
-      ctx.globalAlpha = k * 0.9;
-      ctx.lineWidth = 1 + k * 4;
+      ctx.globalAlpha = k * 0.7;
+      ctx.lineWidth = 0.6 + k * 1.4;
       ctx.beginPath();
       ctx.moveTo(t[i - 1].x, t[i - 1].y);
       ctx.lineTo(t[i].x, t[i].y);
@@ -383,39 +449,40 @@ export function drawScene(ctx: CanvasRenderingContext2D, o: DrawOptions) {
     ctx.restore();
   }
 
-  // Satellite.
+  // Satellite: a solid point with a hairline ring.
   if (g.phase !== "dead") {
     ctx.save();
-    ctx.globalCompositeOperation = "multiply";
-    ctx.fillStyle = INK.yellow;
+    ctx.fillStyle = INK.ink;
     ctx.beginPath();
-    ctx.arc(g.x, g.y, 7, 0, Math.PI * 2);
+    ctx.arc(g.x, g.y, 4.2, 0, TAU);
     ctx.fill();
-    ctx.strokeStyle = INK.blue;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = INK.ink;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 0.9;
     ctx.beginPath();
-    ctx.arc(g.x + 1, g.y + 0.8, 7, 0, Math.PI * 2);
+    ctx.arc(g.x, g.y, 8.5, 0, TAU);
     ctx.stroke();
     ctx.restore();
   }
 
   // Effects.
   ctx.save();
-  ctx.globalCompositeOperation = "multiply";
+  ctx.strokeStyle = INK.ink;
+  ctx.fillStyle = INK.ink;
   for (const r of fx.rings) {
     const k = 1 - r.life / r.max;
-    ctx.globalAlpha = 1 - k;
-    ctx.strokeStyle = r.color;
-    ctx.lineWidth = 3 * (1 - k) + 0.5;
+    ctx.globalAlpha = (1 - k) * 0.85;
+    ctx.lineWidth = 1.2 * (1 - k) + 0.4;
+    ctx.setLineDash(r.dashed ? [3, 4] : []);
     ctx.beginPath();
-    ctx.arc(r.x, r.y, r.r0 + (r.r1 - r.r0) * (1 - (1 - k) * (1 - k)), 0, Math.PI * 2);
+    ctx.arc(r.x, r.y, r.r0 + (r.r1 - r.r0) * (1 - (1 - k) * (1 - k)), 0, TAU);
     ctx.stroke();
   }
+  ctx.setLineDash([]);
   for (const p of fx.particles) {
-    ctx.globalAlpha = Math.min(1, (p.life / p.max) * 1.4);
-    ctx.fillStyle = p.color;
+    ctx.globalAlpha = Math.min(1, (p.life / p.max) * 1.2) * 0.8;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, p.size, 0, TAU);
     ctx.fill();
   }
   ctx.restore();
@@ -423,13 +490,10 @@ export function drawScene(ctx: CanvasRenderingContext2D, o: DrawOptions) {
     const k = f.life / f.max;
     ctx.save();
     ctx.globalAlpha = Math.min(1, k * 2);
-    ctx.font = `800 17px ${o.font}`;
+    ctx.font = `24px ${hand}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.globalCompositeOperation = "multiply";
-    ctx.fillStyle = INK.pink;
-    ctx.fillText(f.text, f.x + 1.2, f.y + 1);
-    ctx.fillStyle = f.color;
+    ctx.fillStyle = INK.ink;
     ctx.fillText(f.text, f.x, f.y);
     ctx.restore();
   }

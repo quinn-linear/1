@@ -6,7 +6,7 @@ import { dayNumber, daySeed, localDayKey } from "@/lib/sling/daily";
 import { parseDayRecord, recordRun, shareText, xIntentUrl, type DayRecord, type RunSummary } from "@/lib/sling/share";
 import { createHaptics, warnStage, type HapticName, type Haptics } from "@/lib/sling/haptics";
 import { STEP, decayProgress, launch, newGame, step, type DeathCause, type GameState } from "@/lib/sling/sim";
-import { INK, PLANET_INKS, burst, cameraTarget, drawScene, floater, grainUrl, newFx, ring, updateFx, type View } from "./draw";
+import { INK, burst, cameraTarget, drawScene, floater, grainUrl, newFx, ring, updateFx, type View } from "./draw";
 import { drawPostcard, postcardBlob } from "./postcard";
 import { createSfx, type Sfx } from "./sfx";
 
@@ -34,6 +34,18 @@ const saved = {
 
 const isOver = (g: GameState) => g.phase === "dead";
 
+/** Paper-coloured glow so text stays readable over the line work. */
+const HALO = "0 0 2px #f2f2f0, 0 0 6px #f2f2f0, 0 0 12px #f2f2f0";
+
+/**
+ * Link in shared results. Builds hosted somewhere else (such as the single-file and Newgrounds builds) set
+ * NEXT_PUBLIC_SLING_SHARE_URL, which may be empty for no link; otherwise it is this site's /sling page.
+ */
+const SHARE_URL = process.env.NEXT_PUBLIC_SLING_SHARE_URL;
+
+/** The handwriting face for the pencilled notes, from the --font-hand variable. */
+const handFont = (el: Element) => getComputedStyle(el).getPropertyValue("--font-hand").trim() || "cursive";
+
 type Screen = "title" | "play" | "result";
 
 interface Ui {
@@ -58,22 +70,55 @@ interface Api {
   restart: () => void;
 }
 
-function Misprint({ children, a = INK.blue, b = INK.pink, off = 3, className = "" }: { children: ReactNode; a?: string; b?: string; off?: number; className?: string }) {
+function Hand({ children, className = "", style, ...rest }: { children: ReactNode; className?: string; style?: React.CSSProperties; "aria-label"?: string }) {
   return (
-    <span className={`relative inline-block ${className}`}>
-      <span aria-hidden className="absolute left-0 top-0" style={{ color: b, transform: `translate(${off}px, ${off * 0.7}px)`, mixBlendMode: "multiply" }}>
-        {children}
-      </span>
-      <span className="relative" style={{ color: a, mixBlendMode: "multiply" }}>
-        {children}
-      </span>
+    <span className={className} style={{ fontFamily: "var(--font-hand), cursive", ...style }} {...rest}>
+      {children}
     </span>
+  );
+}
+
+function Toggle({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
+  return (
+    <button
+      data-ui
+      type="button"
+      onClick={onClick}
+      className="pointer-events-auto flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-medium"
+      style={{ borderColor: INK.faint, background: "rgba(242,242,240,0.85)" }}
+      aria-pressed={on}
+    >
+      <span className="inline-block h-[7px] w-[7px] rounded-full border" style={{ borderColor: INK.ink, background: on ? INK.ink : "transparent" }} aria-hidden />
+      {label}
+    </button>
+  );
+}
+
+/** Printer's crop marks at the card's corners. */
+function CropMarks() {
+  const line = { position: "absolute" as const, background: INK.faint };
+  const marks = [
+    { left: -14, top: -1, width: 10, height: 1 },
+    { left: -1, top: -14, width: 1, height: 10 },
+    { right: -14, top: -1, width: 10, height: 1 },
+    { right: -1, top: -14, width: 1, height: 10 },
+    { left: -14, bottom: -1, width: 10, height: 1 },
+    { left: -1, bottom: -14, width: 1, height: 10 },
+    { right: -14, bottom: -1, width: 10, height: 1 },
+    { right: -1, bottom: -14, width: 1, height: 10 },
+  ];
+  return (
+    <>
+      {marks.map((m, i) => (
+        <span key={i} aria-hidden style={{ ...line, ...m }} />
+      ))}
+    </>
   );
 }
 
 function Keycap({ children }: { children: ReactNode }) {
   return (
-    <kbd className="inline-block min-w-[1.6em] rounded-[4px] border-[1.5px] px-1.5 text-center text-[12px] font-bold leading-[1.5]" style={{ borderColor: INK.blue }}>
+    <kbd className="inline-block min-w-[1.6em] rounded-[4px] border px-1.5 text-center font-[inherit] text-[11px] font-medium leading-[1.6]" style={{ borderColor: INK.faint, color: INK.ink }}>
       {children}
     </kbd>
   );
@@ -82,11 +127,11 @@ function Keycap({ children }: { children: ReactNode }) {
 function RecordDots({ record }: { record: boolean[] }) {
   const shown = record.slice(0, 40);
   return (
-    <div className="flex flex-wrap gap-[3px]" aria-hidden>
+    <div className="flex flex-wrap items-center gap-[4px]" aria-hidden>
       {shown.map((b, i) => (
-        <span key={i} className="inline-block h-[9px] w-[9px] rounded-full" style={{ background: b ? INK.pink : "transparent", border: `1.5px solid ${b ? INK.pink : INK.blue}` }} />
+        <span key={i} className="inline-block h-[8px] w-[8px] rounded-full border" style={{ borderColor: INK.ink, background: b ? INK.ink : "transparent" }} />
       ))}
-      {record.length > shown.length && <span className="text-[11px] leading-[9px]">+{record.length - shown.length}</span>}
+      {record.length > shown.length && <span className="text-[11px]">+{record.length - shown.length}</span>}
     </div>
   );
 }
@@ -95,7 +140,7 @@ export default function SlingGame() {
   const [today] = useState(() => {
     const now = new Date();
     const key = localDayKey(now);
-    return { key, no: dayNumber(key), label: now.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) };
+    return { key, no: dayNumber(key), label: now.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) };
   });
   const course = useMemo(() => makeCourse(daySeed(today.key)), [today.key]);
   const [ui, setUi] = useState<Ui>(() => ({
@@ -138,7 +183,11 @@ export default function SlingGame() {
     const view: View = { w: 1, h: 1, dpr: 1, camY: 0 };
     const fx = newFx();
     let font = getComputedStyle(wrap).fontFamily;
-    void document.fonts?.ready.then(() => (font = getComputedStyle(wrap).fontFamily));
+    let hand = handFont(wrap);
+    void document.fonts?.ready.then(() => {
+      font = getComputedStyle(wrap).fontFamily;
+      hand = handFont(wrap);
+    });
     let game: GameState = newGame(course);
     let mode: Screen = "title";
     let snapCam = true;
@@ -190,7 +239,7 @@ export default function SlingGame() {
         if (e.type === "launch") {
           audio.launch();
           warned = 0;
-          ring(fx, e.x, e.y, 3, 16, INK.blue, 0.3);
+          ring(fx, e.x, e.y, 3, 16, false, 0.3);
           if (mode === "title") {
             mode = "play";
             setUi((u) => ({ ...u, screen: "play", ready: false }));
@@ -198,11 +247,11 @@ export default function SlingGame() {
         } else if (e.type === "capture") {
           const p = course.planets[e.planet];
           const c = planetPos(p, game.t);
-          ring(fx, c.x, c.y, p.r, p.capture + 14, e.bullseye ? INK.pink : PLANET_INKS[p.ink], 0.55);
+          ring(fx, c.x, c.y, p.r, p.capture + 14, !e.bullseye, 0.55);
           if (e.fresh) {
             audio.capture(game.hops, e.bullseye);
-            burst(fx, e.x, e.y, reduced ? 6 : 14, [INK.pink, INK.blue, INK.yellow], 120);
-            if (e.bullseye) floater(fx, c.x, c.y - p.r - 20, "BULLSEYE", INK.blue);
+            burst(fx, e.x, e.y, reduced ? 4 : 10, 110);
+            if (e.bullseye) floater(fx, c.x, c.y - p.r - 22, "bullseye!");
             buzz.play(e.bullseye ? "bullseye" : "capture");
             const hops = game.hops;
             setUi((u) => ({ ...u, hops }));
@@ -210,14 +259,14 @@ export default function SlingGame() {
         } else if (e.type === "star") {
           audio.star();
           buzz.play("star");
-          burst(fx, e.x, e.y, reduced ? 4 : 10, [INK.yellow, INK.pink], 90);
-          floater(fx, e.x, e.y - 16, "+\u2605", INK.blue);
+          burst(fx, e.x, e.y, reduced ? 3 : 7, 80);
+          floater(fx, e.x, e.y - 18, "+1 star");
           const stars = game.stars;
           setUi((u) => ({ ...u, stars }));
         } else if (e.type === "dead") {
           audio.crash();
-          burst(fx, e.x, e.y, reduced ? 10 : 34, [INK.pink, INK.blue, INK.yellow], 220);
-          ring(fx, e.x, e.y, 6, 70, INK.pink, 0.6);
+          burst(fx, e.x, e.y, reduced ? 8 : 26, 200);
+          ring(fx, e.x, e.y, 6, 70, false, 0.6);
           fx.shake = 14;
           buzz.play(e.cause === "crash" ? "crash" : "drift");
           deadAt = performance.now();
@@ -260,7 +309,7 @@ export default function SlingGame() {
         view.camY = target;
         snapCam = false;
       } else view.camY += (target - view.camY) * (1 - Math.exp(-dt * 4.5));
-      drawScene(ctx, { game, view, fx, now, font, guide: runs < GUIDED_RUNS && game.hops < 2, reduced });
+      drawScene(ctx, { game, view, fx, now, font, hand, guide: runs < GUIDED_RUNS && game.hops < 2, reduced });
       if (pending && game.phase === "dead" && mode !== "result" && now - deadAt > RESULT_DELAY_MS) {
         mode = "result";
         resultAt = now;
@@ -300,7 +349,8 @@ export default function SlingGame() {
   }, [course, today.key]);
 
   const best = ui.day.best ?? ui.run;
-  const url = typeof window === "undefined" ? "" : `${window.location.origin}/sling`;
+  const url = SHARE_URL !== undefined ? SHARE_URL : typeof window === "undefined" ? "" : `${window.location.origin}/sling`;
+  const host = url.replace(/^https?:\/\//, "").replace(/\/$/, "") || "a daily one-tap orbit game";
   const text = best ? shareText(today.no, best, Math.max(1, ui.day.tries), url) : "";
 
   const fontFamily = () => (wrapRef.current ? getComputedStyle(wrapRef.current).fontFamily : "sans-serif");
@@ -309,7 +359,7 @@ export default function SlingGame() {
     try {
       await document.fonts?.ready;
       const c = document.createElement("canvas");
-      drawPostcard(c, course, best, today.no, today.label, window.location.host, fontFamily());
+      drawPostcard(c, course, best, today.no, today.label, host, fontFamily(), wrapRef.current ? handFont(wrapRef.current) : "cursive");
       const blob = await postcardBlob(c);
       return blob ? new File([blob], `sling-${today.no}.png`, { type: "image/png" }) : null;
     } catch {
@@ -394,35 +444,36 @@ export default function SlingGame() {
   const run = ui.run;
 
   return (
-    <main className="fixed inset-0 select-none overflow-hidden" style={{ background: INK.paper, color: INK.blue, fontFamily: "var(--font-sling), ui-sans-serif, system-ui, sans-serif" }}>
+    <main className="fixed inset-0 select-none overflow-hidden" style={{ background: INK.paper, color: INK.ink, fontFamily: "var(--font-sling), ui-sans-serif, system-ui, sans-serif" }}>
       <div className="flex h-full w-full justify-center">
         <aside className="hidden w-[280px] shrink-0 flex-col justify-between px-8 py-10 lg:flex">
           <div>
-            <div className="text-[64px] font-extrabold leading-[0.85] tracking-[-0.04em]">
-              <Misprint off={4}>SLING</Misprint>
-            </div>
-            <p className="mt-4 text-[17px] font-medium leading-snug">A one-tap orbit game. Same sky for everyone, a new one every day.</p>
+            <div className="text-[52px] font-semibold leading-none tracking-[-0.04em]">Sling</div>
+            <p className="mt-4 text-[15px] leading-snug" style={{ color: INK.pencil }}>
+              A one-tap orbit game. Same sky for everyone, a new one every day.
+            </p>
           </div>
-          <ol className="space-y-3 text-[15px] leading-snug">
-            <li>
-              <b>Fling.</b> You orbit a planet. Let go and you fly straight along your orbit.
-            </li>
-            <li>
-              <b>Catch.</b> Cross a dotted ring and its planet grabs you.
-            </li>
-            <li>
-              <b>Hurry.</b> Orbits decay. Wait too long and you crash.
-            </li>
-            <li>
-              <b>Show off.</b> Aim dead centre for a bullseye. Grab stars on the way.
-            </li>
+          <ol className="space-y-3 text-[14px] leading-snug">
+            {[
+              ["Fling.", "You orbit a planet. Let go and you fly straight along your orbit."],
+              ["Catch.", "Cross a dashed ring and its planet grabs you."],
+              ["Hurry.", "Orbits decay. Wait too long and you crash."],
+              ["Show off.", "Aim dead centre for a bullseye. Collect stars on the way."],
+            ].map(([head, body], i) => (
+              <li key={head} className="flex gap-3">
+                <Hand className="w-4 shrink-0 text-[20px] leading-[1]">{i + 1}</Hand>
+                <span>
+                  <b className="font-semibold">{head}</b> <span style={{ color: INK.pencil }}>{body}</span>
+                </span>
+              </li>
+            ))}
           </ol>
         </aside>
 
         <div
           ref={wrapRef}
-          className="relative h-full w-full touch-none overflow-hidden lg:border-x-2"
-          style={{ maxWidth: "min(100vw, calc(100dvh * 0.62))", borderColor: INK.blue, WebkitTapHighlightColor: "transparent" }}
+          className="relative h-full w-full touch-none overflow-hidden lg:border-x"
+          style={{ maxWidth: "min(100vw, calc(100dvh * 0.62))", borderColor: INK.faint, WebkitTapHighlightColor: "transparent" }}
           onPointerDown={(e) => {
             if (e.pointerType === "mouse" && e.button !== 0) return;
             if ((e.target as HTMLElement).closest("[data-ui]")) return;
@@ -433,120 +484,92 @@ export default function SlingGame() {
           }}
           onContextMenu={(e) => e.preventDefault()}
           role="application"
-          aria-label="SLING. Tap, click or press Space to fling."
+          aria-label="Sling. Tap, click or press Space to fling."
         >
           <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-hidden />
-          <div ref={grainRef} className="pointer-events-none absolute inset-0" style={{ backgroundSize: "160px 160px" }} aria-hidden />
+          <div ref={grainRef} className="pointer-events-none absolute inset-0" style={{ backgroundSize: "180px 180px" }} aria-hidden />
 
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between px-4 pt-[max(14px,env(safe-area-inset-top))]">
-            <div className="text-[14px] font-bold uppercase tracking-[0.12em]">
-              Sling <span style={{ color: INK.pink }}>#{today.no}</span>
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-4 pt-[max(14px,env(safe-area-inset-top))]" style={{ textShadow: HALO }}>
+            <div className="flex items-center justify-between gap-3">
+              <div className="text-[14px] font-medium tracking-[-0.01em]">
+                Sling <span style={{ color: INK.pencil }}>#{today.no}</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Toggle on={!ui.muted} onClick={toggleMute} label="Sound" />
+                {ui.hapticsSupported && <Toggle on={ui.haptics} onClick={toggleHaptics} label="Buzz" />}
+              </div>
             </div>
             {inPlay && (
-              <div className="absolute left-1/2 top-[max(6px,calc(env(safe-area-inset-top)-8px))] -translate-x-1/2 text-[56px] font-extrabold leading-none tabular-nums" aria-live="off">
-                <Misprint off={3}>{ui.hops}</Misprint>
+              <div className="mt-1 flex flex-col items-center" aria-live="off">
+                <div className="text-[48px] font-semibold leading-none tracking-[-0.04em] tabular-nums">{ui.hops}</div>
+                <Hand className="mt-0.5 text-[19px] leading-none" style={{ color: INK.pencil }}>
+                  {ui.stars > 0 ? `${ui.stars} ${ui.stars === 1 ? "star" : "stars"}` : "hops"}
+                </Hand>
               </div>
             )}
-            <div className="flex items-start gap-3">
-              {inPlay && (
-                <span className="text-[15px] font-bold tabular-nums" aria-label={`${ui.stars} stars`}>
-                  <span style={{ color: INK.yellow, WebkitTextStroke: `1px ${INK.blue}` }}>★</span> {ui.stars}
-                </span>
-              )}
-              <button
-                data-ui
-                type="button"
-                onClick={toggleMute}
-                className="pointer-events-auto rounded-full border-[1.5px] px-2.5 py-0.5 text-[12px] font-bold uppercase tracking-wider"
-                style={{ borderColor: INK.blue }}
-                aria-pressed={!ui.muted}
-                aria-label={ui.muted ? "Sound off. Turn sound on" : "Sound on. Turn sound off"}
-              >
-                {ui.muted ? "Sound off" : "Sound on"}
-              </button>
-              {ui.hapticsSupported && (
-                <button
-                  data-ui
-                  type="button"
-                  onClick={toggleHaptics}
-                  className="pointer-events-auto rounded-full border-[1.5px] px-2.5 py-0.5 text-[12px] font-bold uppercase tracking-wider"
-                  style={{ borderColor: INK.blue }}
-                  aria-pressed={ui.haptics}
-                  aria-label={ui.haptics ? "Vibration on. Turn vibration off" : "Vibration off. Turn vibration on"}
-                >
-                  {ui.haptics ? "Buzz on" : "Buzz off"}
-                </button>
-              )}
-            </div>
           </div>
 
           {ui.screen === "title" && (
-            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-between px-6 pb-[max(28px,env(safe-area-inset-bottom))] pt-[12vh] text-center">
+            <div className="pointer-events-none absolute inset-0 flex flex-col justify-between px-6 pb-[max(28px,env(safe-area-inset-bottom))] pt-[11vh]" style={{ textShadow: HALO }}>
               <div>
-                <h1 className="text-[min(28vw,120px)] font-extrabold leading-[0.85] tracking-[-0.05em]">
-                  <Misprint off={5}>SLING</Misprint>
-                </h1>
-                <p className="mx-auto mt-3 max-w-[18em] rounded-md px-2 py-1 text-[17px] font-medium leading-snug" style={{ background: "rgba(244,236,218,0.86)" }}>Fling from planet to planet. Land inside the dotted rings. Don&rsquo;t wait too long.</p>
+                <h1 className="text-[min(24vw,104px)] font-semibold leading-[0.9] tracking-[-0.05em]">Sling</h1>
+                <p className="mt-3 max-w-[17em] text-[16px] leading-snug" style={{ color: INK.pencil }}>
+                  Fling from planet to planet. Land inside the dashed rings. Don&rsquo;t wait too long.
+                </p>
                 {ui.day.best && (
-                  <p className="mt-3 text-[14px] font-bold uppercase tracking-[0.12em]" style={{ color: INK.pink }}>
-                    Today&rsquo;s best: {ui.day.best.hops} · {ui.day.tries} {ui.day.tries === 1 ? "try" : "tries"}
-                  </p>
+                  <Hand className="mt-3 block text-[24px] leading-none">
+                    today&rsquo;s best: {ui.day.best.hops} ({ui.day.tries} {ui.day.tries === 1 ? "try" : "tries"})
+                  </Hand>
                 )}
               </div>
-              <div className="animate-pulse text-[22px] font-extrabold uppercase tracking-[0.08em] motion-reduce:animate-none">
-                <Misprint off={2}>Tap to fling</Misprint>
-                <div className="mt-1 text-[13px] font-medium normal-case tracking-normal">
-                  or press <Keycap>Space</Keycap>
+              <div className="flex items-end justify-between gap-4">
+                <div className="text-[15px] font-medium leading-tight">
+                  <div>{today.label}.</div>
+                  <div style={{ color: INK.pencil }}>Daily sky #{today.no}</div>
+                </div>
+                <div className="text-right">
+                  <div className="animate-pulse text-[16px] font-semibold motion-reduce:animate-none">Tap to fling</div>
+                  <div className="mt-1 text-[12px]" style={{ color: INK.pencil }}>
+                    or press <Keycap>Space</Keycap>
+                  </div>
                 </div>
               </div>
             </div>
           )}
 
           {ui.screen === "play" && ui.ready && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 pb-[max(28px,env(safe-area-inset-bottom))] text-center text-[18px] font-extrabold uppercase tracking-[0.08em]">
-              <Misprint off={2}>Tap to fling</Misprint>
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 pb-[max(28px,env(safe-area-inset-bottom))] text-center text-[16px] font-semibold" style={{ textShadow: HALO }}>
+              Tap to fling
             </div>
           )}
 
           {ui.screen === "result" && run && (
-            <div className="absolute inset-0 flex items-center justify-center px-5" style={{ background: "rgba(244,236,218,0.55)" }}>
-              <div
-                data-ui
-                role="dialog"
-                aria-modal="false"
-                aria-labelledby="sling-result"
-                className="w-full max-w-[330px] -rotate-[1.2deg] border-2 p-5"
-                style={{ background: INK.paper, borderColor: INK.blue, boxShadow: `7px 7px 0 ${INK.pink}` }}
-              >
-                <div className="flex justify-between text-[12px] font-bold uppercase tracking-[0.14em]">
-                  <span>
-                    Sling #{today.no}
-                  </span>
-                  <span style={{ color: INK.pink }}>{ui.cause === "crash" ? "Orbit decayed" : "Lost in space"}</span>
+            <div className="absolute inset-0 flex items-center justify-center px-6" style={{ background: "rgba(242,242,240,0.6)" }}>
+              <div data-ui role="dialog" aria-modal="false" aria-labelledby="sling-result" className="relative w-full max-w-[320px] border p-5" style={{ background: INK.paper, borderColor: INK.pencil }}>
+                <CropMarks />
+                <div className="flex items-baseline justify-between text-[13px] font-medium">
+                  <span>Sling #{today.no}</span>
+                  <span style={{ color: INK.pencil }}>{ui.cause === "crash" ? "Orbit decayed" : "Lost in space"}</span>
                 </div>
-                <div id="sling-result" className="mt-2 flex items-end gap-2" aria-live="polite">
-                  <span className="text-[92px] font-extrabold leading-[0.8] tabular-nums tracking-[-0.04em]">
-                    <Misprint off={4}>{run.hops}</Misprint>
-                  </span>
-                  <span className="pb-1 text-[22px] font-extrabold uppercase">{run.hops === 1 ? "hop" : "hops"}</span>
+                <div id="sling-result" className="mt-3 flex items-end gap-2" aria-live="polite">
+                  <span className="text-[84px] font-semibold leading-[0.8] tracking-[-0.05em] tabular-nums">{run.hops}</span>
+                  <span className="pb-1 text-[18px] font-medium">{run.hops === 1 ? "hop" : "hops"}</span>
+                  {ui.newBest && (
+                    <Hand className="mb-auto ml-auto -rotate-6 text-[26px] leading-none" aria-label="New best today">
+                      new best!
+                    </Hand>
+                  )}
                 </div>
-                <div className="mt-2 text-[13px] font-bold uppercase tracking-[0.1em]" style={{ color: ui.newBest ? INK.pink : INK.blue }}>
-                  {ui.newBest ? "New best today!" : `Best today: ${ui.day.best?.hops ?? 0}`} · try {ui.day.tries}
-                </div>
-                <div className="mt-3 flex gap-4 text-[15px] font-semibold">
-                  <span>
-                    <span style={{ color: INK.yellow, WebkitTextStroke: `1px ${INK.blue}` }}>★</span> {run.stars} {run.stars === 1 ? "star" : "stars"}
-                  </span>
-                  <span>
-                    <span style={{ color: INK.pink }}>◎</span> {run.bullseyes} {run.bullseyes === 1 ? "bullseye" : "bullseyes"}
-                  </span>
+                <div className="mt-3 text-[13px]" style={{ color: INK.pencil }}>
+                  {ui.newBest ? "Best today" : `Best today: ${ui.day.best?.hops ?? 0}`} · try {ui.day.tries} · {run.stars} {run.stars === 1 ? "star" : "stars"} · {run.bullseyes}{" "}
+                  {run.bullseyes === 1 ? "bullseye" : "bullseyes"}
                 </div>
                 {run.record.length > 0 && (
                   <div className="mt-3">
                     <RecordDots record={run.record} />
                   </div>
                 )}
-                <div className="mt-4 grid grid-cols-2 gap-2">
+                <div className="mt-5 grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     autoFocus
@@ -554,8 +577,8 @@ export default function SlingGame() {
                       feel("tap");
                       api.current?.restart();
                     }}
-                    className="border-2 py-2.5 text-[17px] font-extrabold uppercase tracking-[0.06em] text-[#f4ecda]"
-                    style={{ background: INK.blue, borderColor: INK.blue }}
+                    className="rounded-full border py-2.5 text-[15px] font-semibold"
+                    style={{ background: INK.ink, borderColor: INK.ink, color: INK.paper }}
                   >
                     Retry
                   </button>
@@ -565,31 +588,39 @@ export default function SlingGame() {
                       feel("button");
                       share();
                     }}
-                    className="border-2 py-2.5 text-[17px] font-extrabold uppercase tracking-[0.06em]" style={{ borderColor: INK.blue, background: INK.yellow }}>
+                    className="rounded-full border py-2.5 text-[15px] font-semibold"
+                    style={{ borderColor: INK.ink }}
+                  >
                     Share
                   </button>
                 </div>
-                <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[13px] font-semibold underline underline-offset-2">
+                <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[13px] underline decoration-[#c3c5c9] underline-offset-4">
                   <a href={xIntentUrl(text)} target="_blank" rel="noopener noreferrer">
                     Post on X
                   </a>
-                  <button type="button" onClick={() => {
+                  <button
+                    type="button"
+                    onClick={() => {
                       feel("button");
                       void copy();
                     }}
-                    className="underline underline-offset-2">
+                    className="underline decoration-[#c3c5c9] underline-offset-4"
+                  >
                     Copy text
                   </button>
-                  <button type="button" onClick={() => {
+                  <button
+                    type="button"
+                    onClick={() => {
                       feel("button");
                       void saveImage();
                     }}
-                    className="underline underline-offset-2">
+                    className="underline decoration-[#c3c5c9] underline-offset-4"
+                  >
                     Save postcard
                   </button>
                 </div>
                 {ui.note && (
-                  <p className="mt-2 text-center text-[13px] font-bold" style={{ color: INK.pink }} role="status">
+                  <p className="mt-2 text-center text-[13px] font-medium" role="status">
                     {ui.note}
                   </p>
                 )}
@@ -599,11 +630,11 @@ export default function SlingGame() {
                     value={ui.fallbackText}
                     onFocus={(e) => e.currentTarget.select()}
                     className="mt-2 h-24 w-full resize-none border p-2 text-[12px]"
-                    style={{ borderColor: INK.blue, background: "transparent" }}
+                    style={{ borderColor: INK.faint, background: "transparent" }}
                     aria-label="Your result, ready to copy"
                   />
                 )}
-                <p className="mt-3 text-center text-[12px] font-medium opacity-80">
+                <p className="mt-3 text-center text-[12px]" style={{ color: INK.pencil }}>
                   Tap outside or press <Keycap>Space</Keycap> to go again
                 </p>
               </div>
@@ -612,13 +643,14 @@ export default function SlingGame() {
         </div>
 
         <aside className="hidden w-[280px] shrink-0 flex-col justify-end gap-6 px-8 py-10 lg:flex">
-          <div className="text-[15px] font-semibold uppercase tracking-[0.12em]">
-            <div style={{ color: INK.pink }}>Today · #{today.no}</div>
-            <div className="mt-1">{today.label}</div>
-            <div className="mt-1">Best: {ui.day.best?.hops ?? "—"}</div>
-            <div className="mt-1">Tries: {ui.day.tries}</div>
+          <div className="text-[15px] font-medium leading-snug">
+            <div>{today.label}.</div>
+            <div style={{ color: INK.pencil }}>Daily sky #{today.no}</div>
+            <Hand className="mt-3 block text-[22px] leading-tight">
+              best {ui.day.best?.hops ?? "–"}, {ui.day.tries} {ui.day.tries === 1 ? "try" : "tries"}
+            </Hand>
           </div>
-          <ul className="space-y-2 text-[14px]">
+          <ul className="space-y-2 text-[13px]" style={{ color: INK.pencil }}>
             <li>
               <Keycap>Space</Keycap> fling
             </li>
@@ -631,6 +663,11 @@ export default function SlingGame() {
             <li>
               <Keycap>M</Keycap> sound
             </li>
+            {ui.hapticsSupported && (
+              <li>
+                <Keycap>H</Keycap> vibration
+              </li>
+            )}
           </ul>
         </aside>
       </div>

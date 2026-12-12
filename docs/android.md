@@ -1,6 +1,6 @@
-# Publishing SLING on Google Play
+# Publishing Sling on Google Play
 
-SLING ships to Android as a **Trusted Web Activity (TWA)**: a small Android app that opens `https://<your-domain>/sling` full screen in Chrome, with no address bar. The game itself stays on the website, so every deploy updates the app too. You only rebuild the Android app to change its name, icon or version settings.
+Sling ships to Android as a **Trusted Web Activity (TWA)**: a small Android app that opens `https://<your-domain>/sling` full screen in Chrome, with no address bar. The game itself stays on the website, so every deploy updates the app too. You only rebuild the Android app to change its name, icon or version settings.
 
 This repo already has what the app needs: an install manifest (`public/sling/manifest.webmanifest`), icons, offline play (`public/sling-sw.js`), a privacy policy at `/sling/privacy`, the Android ownership file at `/.well-known/assetlinks.json`, and store images in `android/store-listing/`.
 
@@ -13,7 +13,7 @@ This repo already has what the app needs: an install manifest (`public/sling/man
 
 ## 1. Deploy the game
 
-Merge the SLING pull requests and deploy to production. Check these load in a normal browser:
+Merge the Sling pull requests and deploy to production. Check these load in a normal browser:
 
 - `https://<your-domain>/sling`
 - `https://<your-domain>/sling/manifest.webmanifest`
@@ -29,7 +29,7 @@ This is the app's permanent ID on Google Play and **can never change** after you
 2. Choose to package for stores, then **Android / Google Play**.
 3. In the options, set:
    - **Package ID:** your package name from step 2
-   - **App name** and **Launcher name:** `SLING`
+   - **App name** and **Launcher name:** `Sling`
    - **Version:** `1.0.0`, **version code:** `1`
    - **Start URL:** `/sling`
    - **Display mode:** Standalone (or Fullscreen to hide the phone's status bar)
@@ -67,7 +67,7 @@ Go to [play.google.com/console](https://play.google.com/console), sign up, pay t
 
 In the Play Console, choose **Create app**:
 
-- **App name:** SLING
+- **App name:** Sling
 - **Default language:** English
 - **App or game:** Game
 - **Free or paid:** Free
@@ -79,7 +79,7 @@ Under **Policy → App content**, complete each item:
 - **Privacy policy:** `https://<your-domain>/sling/privacy`
 - **Ads:** No, the app doesn't contain ads
 - **App access:** All functionality is available without special access
-- **Content rating:** fill in the questionnaire. SLING has no violence, user chat, gambling, purchases or personal data, so answer No to those questions.
+- **Content rating:** fill in the questionnaire. Sling has no violence, user chat, gambling, purchases or personal data, so answer No to those questions.
 - **Target audience:** pick the age groups you want. Including under-13s adds Google's extra Families policy requirements.
 - **Data safety:** the app does **not** collect or share user data. Scores and settings stay on the device.
 - Answer **No** for news, government, financial and health features.
@@ -99,7 +99,7 @@ Under **Grow users → Store presence → Main store listing**:
 
 - **Full description:**
 
-  > SLING is a one-tap orbit game. You circle a planet; tap to let go and you fly straight off along your orbit. Cross the next planet's dotted ring and it catches you. Wait too long and your orbit decays into the surface.
+  > Sling is a one-tap orbit game. You circle a planet; tap to let go and you fly straight off along your orbit. Cross the next planet's dotted ring and it catches you. Wait too long and your orbit decays into the surface.
   >
   > Everyone gets the same sky each day, so you can compare scores with friends. Runs take seconds and you can retry instantly.
   >
@@ -123,7 +123,7 @@ Google re-signs the app with its own key, so **skipping this step makes the Play
 ## 11. Run the closed test
 
 1. In the closed testing track, add testers by email (a Google Group or email list) and roll out the release.
-2. Send testers the opt-in link from the Play Console. They join, then install SLING from the Play Store.
+2. Send testers the opt-in link from the Play Console. They join, then install Sling from the Play Store.
 3. Keep at least 12 testers opted in for 14 days in a row. Their feedback goes to you privately.
 
 ## 12. Publish
