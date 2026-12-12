@@ -1,4 +1,4 @@
-import { colors, total, type Edition } from "./game";
+import { colors, total, fish, bonus, type Edition } from "./game";
 
 // Draw each screen once at export resolution. The press only moves cached plates.
 export function makePrint({ day, seed, title }: Edition) {
@@ -142,7 +142,14 @@ export function makePrint({ day, seed, title }: Edition) {
   base.font = "bold 14px monospace";
   base.textAlign = "right";
   base.fillText("BLINK PRESS  /  " + day, 560, 664);
-  return (c: CanvasRenderingContext2D, marks: number[], moving: number) => {
+  return (
+    c: CanvasRenderingContext2D,
+    marks: number[],
+    moving: number,
+    count = 0,
+    hunting = false,
+    miss?: number,
+  ) => {
     c.save();
     c.scale(2, 2);
     c.drawImage(base.canvas, 0, 0, 600, 720);
@@ -156,17 +163,90 @@ export function makePrint({ day, seed, title }: Edition) {
       const delta = marks[i] ?? (i === marks.length ? moving : 0);
       c.drawImage(plate.canvas, delta * 85, 0, 600, 720);
     });
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = "source-over";
+    for (let i = 0; i < count; i++) {
+      const site = fish(seed, i);
+      gild(c, 300 + site.target * 222, site.y, site.side);
+    }
+    if (hunting) {
+      const site = fish(seed, count);
+      gild(c, 300 + site.target * 222, site.y, site.side, true);
+      gild(c, 300 + moving * 222, site.y, site.side);
+    }
+    if (count === 9) {
+      c.save();
+      c.translate(300 + marks[2] * 85, 292);
+      c.fillStyle = "#ffce28";
+      c.lineWidth = 4;
+      c.strokeStyle = colors[2];
+      const crown = new Path2D(
+        "M-48 8 L-60 -45 L-25 -22 L0 -60 L25 -22 L60 -45 L48 8Z",
+      );
+      c.fill(crown);
+      c.stroke(crown);
+      c.restore();
+    }
+    if (miss !== undefined) {
+      c.save();
+      c.translate(300 + miss * 222, 158);
+      c.fillStyle = colors[2];
+      for (let i = 0; i < 18; i++) {
+        c.rotate(2.4);
+        disc(c, 0, 12 + i * 3, 3 + (i % 7));
+      }
+      disc(c, 0, 0, 38);
+      c.fillStyle = "#fff8e6";
+      c.textAlign = "center";
+      c.font = "bold 30px monospace";
+      c.fillText("><", 0, 10);
+      c.restore();
+    }
     c.restore();
     c.fillStyle = colors[2];
     c.textAlign = "right";
     c.font = "14px monospace";
     c.fillText(
       marks.length === 3
-        ? `REGISTRATION  ${total(marks)} / 100`
+        ? `INK ${total(marks)} / 100  +  FOIL ${bonus(count)}`
         : "PROOF  /  " + (marks.length + 1) + " OF 3",
       560,
       685,
     );
     c.restore();
   };
+}
+
+function gild(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  side: number,
+  ghost = false,
+) {
+  c.save();
+  c.translate(x, y);
+  c.scale(side, 1);
+  const foil = c.createLinearGradient(-28, -12, 24, 12);
+  ["#ac5504", "#ffda46", "#fffaca", "#ffba12", "#f9e379"].forEach((color, i) =>
+    foil.addColorStop(i / 4, color),
+  );
+  c.fillStyle = foil;
+  c.strokeStyle = "#221728";
+  c.lineWidth = 2.5;
+  const shape = new Path2D(
+    "M-14 0 L-28 -12 L-26 12 Z M-14 0 Q2 -24 25 0 Q2 24 -14 0",
+  );
+  if (ghost) {
+    c.setLineDash([4, 3]);
+    c.strokeStyle = "#171932";
+    c.fillStyle = "#fff8df99";
+  }
+  c.fill(shape);
+  c.stroke(shape);
+  c.fillStyle = "#171932";
+  c.beginPath();
+  c.arc(14, -2, 2.6, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
 }

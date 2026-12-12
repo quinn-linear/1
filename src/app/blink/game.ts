@@ -34,3 +34,22 @@ export function score(offset: number) {
 export function total(marks: number[]) {
   return Math.round(marks.reduce((sum, x) => sum + score(x), 0) / 3);
 }
+
+// Sites alternate between the two sides of the sky so each leap has a new aim.
+export function fish(seed: number, index: number) {
+  const side = (index + seed) % 2 === 0 ? 1 : -1;
+  const row = Math.floor(index / 2);
+  return {
+    target: side * (0.23 + ((seed * 13 + index * 37) % 44) / 100),
+    y: 75 + row * 39,
+    radius: 0.27 - index * 0.02,
+    period: 2950 - index * 170,
+    side,
+  };
+}
+export function caught(site: ReturnType<typeof fish>, offset: number) {
+  return Math.abs(offset - site.target) <= site.radius;
+}
+export function bonus(n: number) {
+  return 5 * n * (n + 1);
+}
