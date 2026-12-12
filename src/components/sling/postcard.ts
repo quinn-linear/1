@@ -16,6 +16,8 @@ export function drawPostcard(canvas: HTMLCanvasElement, course: Course, run: Run
 
   // The course turned on its side, left to right.
   const shown = Math.min(course.planets.length - 1, run.hops + 1);
+  // A run from a checkpoint only records the hops after it.
+  const start = course.sectors[run.from]?.from ?? 0;
   const pts = course.planets.slice(0, shown + 1).map((p) => ({ p, c: planetPos(p, 0) }));
   // Distance along the route, with each warp closed up to an ordinary hop.
   const along: number[] = [0];
@@ -74,7 +76,7 @@ export function drawPostcard(canvas: HTMLCanvasElement, course: Course, run: Run
       return;
     }
     drawBody(ctx, p.kind, x, y, r, 1, i * 0.7, 1.6, { well: r * 2.4, seed: i });
-    if (i > 0 && run.record[i - 1]) {
+    if (i > start && run.record[i - 1 - start]) {
       ctx.save();
       ctx.strokeStyle = INK.ink;
       ctx.lineWidth = 1.4;

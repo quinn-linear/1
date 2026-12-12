@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BODY_INFO, BODY_KINDS, THEMES, makeCourse, planetPos, sectorAt, themeOf, type BodyKind, type Course } from "@/lib/sling/course";
 import { chart, parseProgress, recordProgress, type Progress } from "@/lib/sling/progress";
 import { dayNumber, daySeed, localDayKey } from "@/lib/sling/daily";
-import { parseDayRecord, recordRun, shareText, xIntentUrl, type DayRecord, type RunSummary } from "@/lib/sling/share";
+import { parseDayRecord, reachSector, recordRun, shareText, xIntentUrl, type DayRecord, type RunSummary } from "@/lib/sling/share";
 import { createHaptics, warnStage, type HapticName, type Haptics } from "@/lib/sling/haptics";
 import { STEP, decayProgress, launch, newGame, step, type DeathCause, type GameState } from "@/lib/sling/sim";
 import { INK, burst, cameraTarget, drawBody, drawScene, floater, grainUrl, newFx, ring, updateFx, type View } from "./draw";
@@ -84,11 +84,15 @@ interface Ui {
   charted: BodyKind[];
   /** The run just finished went deeper than any before. */
   deeper: boolean;
+  /** Sector the next run starts from. */
+  startFrom: number;
 }
 
 interface Api {
   act: () => void;
   restart: () => void;
+  /** Picks the sector the next run starts from. */
+  choose: (sector: number) => void;
 }
 
 function Hand({ children, className = "", style, ...rest }: { children: ReactNode; className?: string; style?: React.CSSProperties; "aria-label"?: string }) {
@@ -183,7 +187,38 @@ function AtlasStrip({ charted, size = 30 }: { charted: readonly BodyKind[]; size
     // charted is captured by key.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, size]);
-  return <canvas ref={ref} role="img" aria-label={`Atlas: ${charted.length} of ${BODY_KINDS.length} bodies charted`} style={{ width: BODY_KINDS.length * size, height: size }} />;
+  return (
+    <canvas
+      ref={ref}
+      role="img"
+      aria-label={`Atlas: ${charted.length} of ${BODY_KINDS.length} bodies charted`}
+      className="rounded-full"
+      style={{ width: BODY_KINDS.length * size, height: size, background: "rgba(242,242,240,0.9)" }}
+    />
+  );
+}
+
+/** Pick which unlocked sector to start from: today's checkpoints. */
+function SectorPicker({ reached, value, onPick }: { reached: number; value: number; onPick: (sector: number) => void }) {
+  if (reached <= 0) return null;
+  return (
+    <div data-ui className="pointer-events-auto flex flex-wrap items-center gap-1.5 text-[13px] font-medium" style={{ textShadow: "none" }}>
+      <span style={{ color: INK.pencil }}>Start from sector</span>
+      {Array.from({ length: reached + 1 }, (_, i) => (
+        <button
+          key={i}
+          type="button"
+          onClick={() => onPick(i)}
+          aria-pressed={i === value}
+          aria-label={`Start from sector ${i + 1}, ${THEMES[themeOf(i)].name}`}
+          className="h-7 min-w-7 rounded-full border px-2 tabular-nums"
+          style={i === value ? { background: INK.ink, borderColor: INK.ink, color: INK.paper } : { borderColor: INK.faint, background: "rgba(242,242,240,0.85)" }}
+        >
+          {i + 1}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 function RecordDots({ record }: { record: boolean[] }) {
@@ -225,6 +260,7 @@ export default function SlingGame() {
     progress: parseProgress(saved.get("progress")),
     charted: [],
     deeper: false,
+    startFrom: parseDayRecord(saved.get(`day:${today.key}`)).reached,
   }));
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -256,13 +292,15 @@ export default function SlingGame() {
       font = getComputedStyle(wrap).fontFamily;
       hand = handFont(wrap);
     });
-    let game: GameState = newGame(course);
+    let day = parseDayRecord(saved.get(`day:${today.key}`));
+    // Pick up from the deepest sector reached today.
+    let startFrom = day.reached;
+    let game: GameState = newGame(course, startFrom);
     let mode: Screen = "title";
     let snapCam = true;
     let deadAt = 0;
     let resultAt = 0;
     let runs = Number(saved.get("runs")) || 0;
-    let day = parseDayRecord(saved.get(`day:${today.key}`));
     let pending: Partial<Ui> | null = null;
     let progress = parseProgress(saved.get("progress"));
     let runCharted: BodyKind[] = [];
@@ -302,7 +340,7 @@ export default function SlingGame() {
     resize();
 
     const restart = () => {
-      game = newGame(course);
+      game = newGame(course, startFrom);
       fx.trail = [];
       fx.particles = [];
       fx.rings = [];
@@ -315,11 +353,15 @@ export default function SlingGame() {
       runCharted = [];
       banners.length = 0;
       bannerUntil = 0;
-      audio.setTheme(0);
+      audio.setTheme(themeOf(game.sector));
+      if (game.from > 0) showBanner(`sector ${game.from + 1}`, THEMES[themeOf(game.from)].name);
+      const hops = game.hops;
+      const sector = game.sector;
+      const toHole = hopsToHole(course, game.planet, hops);
       setUi((u) => ({
         ...u,
         screen: "play",
-        hops: 0,
+        hops,
         stars: 0,
         ready: true,
         run: null,
@@ -327,8 +369,8 @@ export default function SlingGame() {
         newBest: false,
         note: null,
         fallbackText: null,
-        sector: 0,
-        toHole: hopsToHole(course, 0, 0),
+        sector,
+        toHole,
         banner: null,
         charted: [],
         deeper: false,
@@ -344,7 +386,17 @@ export default function SlingGame() {
       }
       launch(game);
     };
-    api.current = { act, restart };
+    const choose = (sector: number) => {
+      startFrom = Math.max(0, Math.min(day.reached, sector));
+      if (mode === "title") {
+        game = newGame(course, startFrom);
+        fx.trail = [];
+        snapCam = true;
+        audio.setTheme(themeOf(game.sector));
+      }
+      setUi((u) => ({ ...u, startFrom }));
+    };
+    api.current = { act, restart, choose };
 
     const handleEvents = () => {
       for (const e of game.events) {
@@ -393,6 +445,13 @@ export default function SlingGame() {
           ring(fx, p.x, p.y, p.r, p.capture + 30, false, 0.9);
           burst(fx, p.x, p.y, reduced ? 6 : 18, 160);
           showBanner(`sector ${e.sector + 1}`, THEMES[theme].name, true);
+          if (e.sector > day.reached) {
+            day = reachSector(day, e.sector);
+            saved.set(`day:${today.key}`, JSON.stringify(day));
+            startFrom = day.reached;
+            const d = day;
+            setUi((u) => ({ ...u, day: d, startFrom }));
+          }
           chartBody(p.kind);
           const hops = game.hops;
           const toHole = hopsToHole(course, e.planet, hops);
@@ -411,7 +470,7 @@ export default function SlingGame() {
           fx.shake = 14;
           buzz.play(e.cause === "crash" ? "crash" : "drift");
           deadAt = performance.now();
-          const run: RunSummary = { hops: game.hops, stars: game.stars, bullseyes: game.bullseyes, record: game.record.slice(), sector: game.sector };
+          const run: RunSummary = { hops: game.hops, stars: game.stars, bullseyes: game.bullseyes, record: game.record.slice(), sector: game.sector, from: game.from };
           const r = recordRun(day, run);
           day = r.day;
           saved.set(`day:${today.key}`, JSON.stringify(day));
@@ -706,6 +765,11 @@ export default function SlingGame() {
                     {ui.progress.deepestHops > 0 && <> · deepest run {ui.progress.deepestHops}, sector {ui.progress.deepestSector + 1}</>}
                   </div>
                 </div>
+                {ui.day.reached > 0 && (
+                  <div className="mt-5">
+                    <SectorPicker reached={ui.day.reached} value={ui.startFrom} onPick={(s) => api.current?.choose(s)} />
+                  </div>
+                )}
               </div>
               <div className="flex items-end justify-between gap-4">
                 <div className="text-[15px] font-medium leading-tight">
@@ -765,6 +829,11 @@ export default function SlingGame() {
                 {ui.charted.length > 0 && (
                   <div className="mt-2 text-[13px]" style={{ color: INK.pencil }}>
                     New in your atlas: {ui.charted.map((k) => BODY_INFO[k].name).join(", ")}
+                  </div>
+                )}
+                {ui.day.reached > 0 && (
+                  <div className="mt-4">
+                    <SectorPicker reached={ui.day.reached} value={ui.startFrom} onPick={(s) => api.current?.choose(s)} />
                   </div>
                 )}
                 <div className="mt-5 grid grid-cols-2 gap-2">

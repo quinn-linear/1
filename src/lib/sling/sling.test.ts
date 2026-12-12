@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { THEMES, WARP_GAP, WORLD_W, makeCourse, planetPos, wellRadius } from "./course.ts";
 import { dayNumber, daySeed, isDayKey, localDayKey } from "./daily.ts";
-import { EMPTY_DAY, emojiStrip, parseDayRecord, recordRun, shareText, xIntentUrl } from "./share.ts";
+import { EMPTY_DAY, emojiStrip, parseDayRecord, reachSector, recordRun, shareText, xIntentUrl } from "./share.ts";
 import { SPEED, STEP, WARP_TIME, cloneGame, launch, newGame, step, type GameState } from "./sim.ts";
 import { EMPTY_PROGRESS, chart, parseProgress, recordProgress } from "./progress.ts";
 
@@ -103,6 +103,31 @@ test("falling into a black hole parks you in the next sector", () => {
   assert.equal(s.phase, "ready");
 });
 
+test("a run can pick up from a sector reached earlier", () => {
+  const course = makeCourse(daySeed("2026-12-12"));
+  const sec = course.sectors[2];
+  const s = newGame(course, 2);
+  assert.equal(s.phase, "ready");
+  assert.equal(s.planet, sec.from);
+  assert.equal(s.hops, sec.from);
+  assert.equal(s.sector, 2);
+  assert.equal(s.from, 2);
+  assert.deepEqual(s.record, []);
+  const played = autoplay(s, sec.from + 5);
+  assert.equal(played.hops, sec.from + 5);
+  assert.equal(played.record.length, 5, "only hops played this run are recorded");
+  assert.equal(newGame(course, 99).sector, course.sectors.length - 1);
+
+  let day = reachSector(EMPTY_DAY, 2);
+  assert.equal(day.reached, 2);
+  assert.equal(reachSector(day, 1), day);
+  day = recordRun(day, { hops: 40, stars: 1, bullseyes: 0, record: [], sector: 3, from: 2 }).day;
+  assert.equal(day.reached, 3);
+  assert.deepEqual(parseDayRecord(JSON.stringify(day)), day);
+  assert.equal(parseDayRecord(JSON.stringify({ tries: 1, best: { hops: 30, stars: 0, bullseyes: 0, record: [], sector: 1 } })).reached, 1);
+  assert.match(shareText(12, { hops: 40, stars: 1, bullseyes: 0, record: [], sector: 3, from: 2 }, 3, ""), /^SLING #12 — 40 hops \(from sector 3\)\n/);
+});
+
 test("pulsar wells breathe between full and narrow", () => {
   const p = makeCourse(daySeed("2026-12-12")).planets.find((q) => q.kind === "pulsar")!;
   assert.ok(p);
@@ -156,7 +181,7 @@ test("swaying planets move sideways only", () => {
 });
 
 test("share text is short, spoiler-free and only prefills a post", () => {
-  const run = { hops: 23, stars: 5, bullseyes: 2, record: Array.from({ length: 23 }, (_, i) => i % 7 === 0), sector: 1 };
+  const run = { hops: 23, stars: 5, bullseyes: 2, record: Array.from({ length: 23 }, (_, i) => i % 7 === 0), sector: 1, from: 0 };
   const text = shareText(12, run, 7, "https://example.com/sling");
   assert.match(text, /^SLING #12 — 23 hops\n/);
   assert.ok(text.includes("+11"));
@@ -169,9 +194,9 @@ test("share text is short, spoiler-free and only prefills a post", () => {
 });
 
 test("the daily best keeps the better run and counts every try", () => {
-  const a = { hops: 4, stars: 1, bullseyes: 0, record: [false, false, false, true], sector: 0 };
-  const b = { hops: 4, stars: 2, bullseyes: 0, record: [false, false, false, false], sector: 0 };
-  let r = recordRun(EMPTY_DAY, { hops: 0, stars: 0, bullseyes: 0, record: [], sector: 0 });
+  const a = { hops: 4, stars: 1, bullseyes: 0, record: [false, false, false, true], sector: 0, from: 0 };
+  const b = { hops: 4, stars: 2, bullseyes: 0, record: [false, false, false, false], sector: 0, from: 0 };
+  let r = recordRun(EMPTY_DAY, { hops: 0, stars: 0, bullseyes: 0, record: [], sector: 0, from: 0 });
   assert.equal(r.newBest, false);
   r = recordRun(r.day, a);
   assert.equal(r.newBest, true);
@@ -179,8 +204,8 @@ test("the daily best keeps the better run and counts every try", () => {
   assert.equal(r.newBest, true);
   r = recordRun(r.day, a);
   assert.equal(r.newBest, false);
-  assert.deepEqual(r.day, { best: b, tries: 4 });
+  assert.deepEqual(r.day, { best: b, tries: 4, reached: 0 });
   assert.deepEqual(parseDayRecord(JSON.stringify(r.day)), r.day);
   assert.deepEqual(parseDayRecord("{nope"), EMPTY_DAY);
-  assert.deepEqual(parseDayRecord(JSON.stringify({ tries: 3, best: { hops: "x" } })), { best: null, tries: 3 });
+  assert.deepEqual(parseDayRecord(JSON.stringify({ tries: 3, best: { hops: "x" } })), { best: null, tries: 3, reached: 0 });
 });

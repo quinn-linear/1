@@ -44,6 +44,8 @@ export interface GameState {
   streak: number;
   /** Deepest sector reached (0 = Home orbit). */
   sector: number;
+  /** Sector the run started from: a checkpoint, or 0. */
+  from: number;
   warpAge: number;
   collected: boolean[];
   /** One entry per new planet reached, true for a bullseye. */
@@ -52,15 +54,18 @@ export interface GameState {
   events: GameEvent[];
 }
 
-export function newGame(course: Course): GameState {
-  const p = course.planets[0];
+/** A new run, from the start or from the first planet of an unlocked sector. Planets before it count as reached. */
+export function newGame(course: Course, fromSector = 0): GameState {
+  const sec = course.sectors[Math.min(Math.max(0, Math.floor(fromSector)), course.sectors.length - 1)];
+  const start = sec.from;
+  const p = course.planets[start];
   const radius = p.capture * 0.82;
   const angle = Math.PI;
   return {
     course,
     t: 0,
     phase: "ready",
-    planet: 0,
+    planet: start,
     angle,
     radius,
     orbitStart: radius,
@@ -71,11 +76,12 @@ export function newGame(course: Course): GameState {
     vx: 0,
     vy: 0,
     flightAge: 0,
-    hops: 0,
+    hops: start,
     stars: 0,
     bullseyes: 0,
     streak: 0,
-    sector: 0,
+    sector: sec.index,
+    from: sec.index,
     warpAge: 0,
     collected: new Array(course.stars.length).fill(false),
     record: [],
