@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { makeCourse, planetPos } from "@/lib/sling/course";
+import { BODY_INFO, BODY_KINDS, THEMES, makeCourse, planetPos, sectorAt, themeOf, type BodyKind, type Course } from "@/lib/sling/course";
+import { chart, parseProgress, recordProgress, type Progress } from "@/lib/sling/progress";
 import { dayNumber, daySeed, localDayKey } from "@/lib/sling/daily";
 import { parseDayRecord, recordRun, shareText, xIntentUrl, type DayRecord, type RunSummary } from "@/lib/sling/share";
 import { createHaptics, warnStage, type HapticName, type Haptics } from "@/lib/sling/haptics";
 import { STEP, decayProgress, launch, newGame, step, type DeathCause, type GameState } from "@/lib/sling/sim";
-import { INK, burst, cameraTarget, drawScene, floater, grainUrl, newFx, ring, updateFx, type View } from "./draw";
+import { INK, burst, cameraTarget, drawBody, drawScene, floater, grainUrl, newFx, ring, updateFx, type View } from "./draw";
 import { drawPostcard, postcardBlob } from "./postcard";
 import { createSfx, type Sfx } from "./sfx";
 
@@ -48,6 +49,18 @@ const handFont = (el: Element) => getComputedStyle(el).getPropertyValue("--font-
 
 type Screen = "title" | "play" | "result";
 
+interface Banner {
+  id: number;
+  title: string;
+  sub: string;
+}
+
+/** Hops left before the black hole that ends the current sector (null past the end of the course). */
+function hopsToHole(course: Course, planet: number, hops: number): number | null {
+  const sec = sectorAt(course, planet);
+  return sec.hole < course.planets.length ? Math.max(0, sec.hole - hops) : null;
+}
+
 interface Ui {
   screen: Screen;
   hops: number;
@@ -63,6 +76,14 @@ interface Ui {
   hapticsSupported: boolean;
   note: string | null;
   fallbackText: string | null;
+  sector: number;
+  toHole: number | null;
+  banner: Banner | null;
+  progress: Progress;
+  /** Bodies charted for the first time in the run just finished. */
+  charted: BodyKind[];
+  /** The run just finished went deeper than any before. */
+  deeper: boolean;
 }
 
 interface Api {
@@ -124,6 +145,47 @@ function Keycap({ children }: { children: ReactNode }) {
   );
 }
 
+/** One small drawing per kind of body, filled in once you have landed on it. */
+function AtlasStrip({ charted, size = 30 }: { charted: readonly BodyKind[]; size?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const key = charted.join();
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = BODY_KINDS.length * size;
+    c.width = Math.round(w * dpr);
+    c.height = Math.round(size * dpr);
+    const ctx = c.getContext("2d")!;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, size);
+    const scale: Record<BodyKind, number> = { globe: 0.3, hatched: 0.3, ringed: 0.22, giant: 0.36, pulsar: 0.17, shard: 0.3, dwarf: 0.18, hole: 0.14 };
+    BODY_KINDS.forEach((k, i) => {
+      const x = i * size + size / 2;
+      const y = size / 2;
+      if (charted.includes(k)) {
+        drawBody(ctx, k, x, y, size * scale[k], 1, 0.6 + i, 0.7, { well: size * 0.45, seed: i });
+        return;
+      }
+      ctx.save();
+      ctx.strokeStyle = INK.faint;
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      ctx.arc(x, y, size * 0.3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = INK.faint;
+      ctx.font = `600 ${Math.round(size * 0.36)}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("?", x, y + 1);
+      ctx.restore();
+    });
+    // charted is captured by key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, size]);
+  return <canvas ref={ref} role="img" aria-label={`Atlas: ${charted.length} of ${BODY_KINDS.length} bodies charted`} style={{ width: BODY_KINDS.length * size, height: size }} />;
+}
+
 function RecordDots({ record }: { record: boolean[] }) {
   const shown = record.slice(0, 40);
   return (
@@ -157,6 +219,12 @@ export default function SlingGame() {
     hapticsSupported: typeof navigator !== "undefined" && typeof navigator.vibrate === "function",
     note: null,
     fallbackText: null,
+    sector: 0,
+    toHole: null,
+    banner: null,
+    progress: parseProgress(saved.get("progress")),
+    charted: [],
+    deeper: false,
   }));
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -196,6 +264,27 @@ export default function SlingGame() {
     let runs = Number(saved.get("runs")) || 0;
     let day = parseDayRecord(saved.get(`day:${today.key}`));
     let pending: Partial<Ui> | null = null;
+    let progress = parseProgress(saved.get("progress"));
+    let runCharted: BodyKind[] = [];
+    const banners: Banner[] = [];
+    let bannerUntil = 0;
+    let bannerId = 0;
+    const showBanner = (title: string, sub: string, first = false) => {
+      const b = { id: ++bannerId, title, sub };
+      if (first) banners.unshift(b);
+      else banners.push(b);
+    };
+    const chartBody = (kind: BodyKind) => {
+      const next = chart(progress, kind);
+      if (!next) return;
+      progress = next;
+      saved.set("progress", JSON.stringify(progress));
+      runCharted.push(kind);
+      audio.chart();
+      buzz.play("chart");
+      showBanner(`charted: ${BODY_INFO[kind].name.toLowerCase()}`, BODY_INFO[kind].note);
+      setUi((u) => ({ ...u, progress }));
+    };
 
     if (grainRef.current) grainRef.current.style.backgroundImage = `url(${grainUrl()})`;
     const resize = () => {
@@ -219,13 +308,36 @@ export default function SlingGame() {
       fx.rings = [];
       fx.floaters = [];
       fx.shake = 0;
+      fx.warp = 0;
       snapCam = true;
       mode = "play";
       pending = null;
-      setUi((u) => ({ ...u, screen: "play", hops: 0, stars: 0, ready: true, run: null, cause: null, newBest: false, note: null, fallbackText: null }));
+      runCharted = [];
+      banners.length = 0;
+      bannerUntil = 0;
+      audio.setTheme(0);
+      setUi((u) => ({
+        ...u,
+        screen: "play",
+        hops: 0,
+        stars: 0,
+        ready: true,
+        run: null,
+        cause: null,
+        newBest: false,
+        note: null,
+        fallbackText: null,
+        sector: 0,
+        toHole: hopsToHole(course, 0, 0),
+        banner: null,
+        charted: [],
+        deeper: false,
+      }));
     };
 
     const act = () => {
+      // Browsers only allow sound to start from a tap or key press.
+      audio.unlock();
       if (game.phase === "dead") {
         if (mode === "result" && performance.now() - resultAt > 220) restart();
         return;
@@ -242,20 +354,49 @@ export default function SlingGame() {
           ring(fx, e.x, e.y, 3, 16, false, 0.3);
           if (mode === "title") {
             mode = "play";
-            setUi((u) => ({ ...u, screen: "play", ready: false }));
+            const toHole = hopsToHole(course, game.planet, game.hops);
+            setUi((u) => ({ ...u, screen: "play", ready: false, toHole }));
           } else setUi((u) => (u.ready ? { ...u, ready: false } : u));
         } else if (e.type === "capture") {
           const p = course.planets[e.planet];
           const c = planetPos(p, game.t);
-          ring(fx, c.x, c.y, p.r, p.capture + 14, !e.bullseye, 0.55);
-          if (e.fresh) {
-            audio.capture(game.hops, e.bullseye);
-            burst(fx, e.x, e.y, reduced ? 4 : 10, 110);
-            if (e.bullseye) floater(fx, c.x, c.y - p.r - 22, "bullseye!");
-            buzz.play(e.bullseye ? "bullseye" : "capture");
-            const hops = game.hops;
-            setUi((u) => ({ ...u, hops }));
+          if (e.kind === "hole") {
+            if (e.fresh) {
+              const hops = game.hops;
+              setUi((u) => ({ ...u, hops, toHole: 0 }));
+            }
+          } else {
+            ring(fx, c.x, c.y, p.r, p.capture + 14, !e.bullseye, 0.55);
+            if (e.fresh) {
+              audio.capture(e.planet - sectorAt(course, e.planet).from, e.kind, e.bullseye, e.streak);
+              burst(fx, e.x, e.y, reduced ? 4 : 10 + Math.min(4, e.streak) * 3, 110);
+              if (e.bullseye) floater(fx, c.x, c.y - p.r - 22, e.streak > 1 ? `bullseye \u00D7${e.streak}!` : "bullseye!");
+              buzz.play(e.bullseye ? "bullseye" : "capture");
+              chartBody(e.kind);
+              const hops = game.hops;
+              const toHole = hopsToHole(course, game.planet, hops);
+              setUi((u) => ({ ...u, hops, toHole }));
+            }
           }
+        } else if (e.type === "warp") {
+          audio.warp();
+          buzz.play("warp");
+          ring(fx, e.x, e.y, 90, 8, true, 1.1);
+          ring(fx, e.x, e.y, 140, 14, false, 1.2);
+          chartBody("hole");
+        } else if (e.type === "arrive") {
+          const theme = themeOf(e.sector);
+          audio.setTheme(theme);
+          audio.arrive();
+          fx.warp = 1;
+          const p = course.planets[e.planet];
+          ring(fx, p.x, p.y, p.r, p.capture + 30, false, 0.9);
+          burst(fx, p.x, p.y, reduced ? 6 : 18, 160);
+          showBanner(`sector ${e.sector + 1}`, THEMES[theme].name, true);
+          chartBody(p.kind);
+          const hops = game.hops;
+          const toHole = hopsToHole(course, e.planet, hops);
+          setUi((u) => ({ ...u, hops, sector: e.sector, toHole }));
         } else if (e.type === "star") {
           audio.star();
           buzz.play("star");
@@ -264,19 +405,24 @@ export default function SlingGame() {
           const stars = game.stars;
           setUi((u) => ({ ...u, stars }));
         } else if (e.type === "dead") {
-          audio.crash();
+          audio.crash(e.cause);
           burst(fx, e.x, e.y, reduced ? 8 : 26, 200);
           ring(fx, e.x, e.y, 6, 70, false, 0.6);
           fx.shake = 14;
           buzz.play(e.cause === "crash" ? "crash" : "drift");
           deadAt = performance.now();
-          const run: RunSummary = { hops: game.hops, stars: game.stars, bullseyes: game.bullseyes, record: game.record.slice() };
+          const run: RunSummary = { hops: game.hops, stars: game.stars, bullseyes: game.bullseyes, record: game.record.slice(), sector: game.sector };
           const r = recordRun(day, run);
           day = r.day;
           saved.set(`day:${today.key}`, JSON.stringify(day));
           runs += 1;
           saved.set("runs", String(runs));
-          pending = { run, cause: e.cause, newBest: r.newBest, day };
+          const before = progress.deepestHops;
+          const pr = recordProgress(progress, run);
+          progress = pr.progress;
+          saved.set("progress", JSON.stringify(progress));
+          banners.length = 0;
+          pending = { run, cause: e.cause, newBest: r.newBest, day, progress, charted: runCharted.slice(), deeper: pr.deeper && before > 0, banner: null };
         }
       }
       game.events.length = 0;
@@ -298,11 +444,25 @@ export default function SlingGame() {
           if (isOver(game)) break;
         }
         const stage = game.phase === "orbit" ? warnStage(decayProgress(game)) : 0;
-        if (stage > warned) buzz.play(stage === 1 ? "warn1" : "warn2");
+        if (stage > warned) {
+          buzz.play(stage === 1 ? "warn1" : "warn2");
+          audio.warn(stage);
+        }
         warned = game.phase === "orbit" ? Math.max(warned, stage) : 0;
         fx.trail.push({ x: game.x, y: game.y });
         if (fx.trail.length > 22) fx.trail.shift();
       } else if (fx.trail.length) fx.trail.shift();
+      // Banners (a new sector, a newly charted body) take turns, a couple of seconds each.
+      if (now > bannerUntil) {
+        const next = banners.shift();
+        if (next) {
+          bannerUntil = now + 2400;
+          setUi((u) => ({ ...u, banner: next }));
+        } else if (bannerUntil > 0) {
+          bannerUntil = 0;
+          setUi((u) => (u.banner ? { ...u, banner: null } : u));
+        }
+      }
       updateFx(fx, dt);
       const target = cameraTarget(game, view);
       if (snapCam) {
@@ -404,7 +564,7 @@ export default function SlingGame() {
   const toggleMute = () => {
     const s = sfx.current;
     const next = !(s?.muted ?? ui.muted);
-    if (s) s.muted = next;
+    s?.setMuted(next);
     saved.set("muted", next ? "1" : "0");
     setUi((u) => ({ ...u, muted: next }));
   };
@@ -442,6 +602,7 @@ export default function SlingGame() {
 
   const inPlay = ui.screen !== "title";
   const run = ui.run;
+  const endHole = run ? hopsToHole(course, run.hops, run.hops) : null;
 
   return (
     <main className="fixed inset-0 select-none overflow-hidden" style={{ background: INK.paper, color: INK.ink, fontFamily: "var(--font-sling), ui-sans-serif, system-ui, sans-serif" }}>
@@ -459,6 +620,7 @@ export default function SlingGame() {
               ["Catch.", "Cross a dashed ring and its planet grabs you."],
               ["Hurry.", "Orbits decay. Wait too long and you crash."],
               ["Show off.", "Aim dead centre for a bullseye. Collect stars on the way."],
+              ["Fall in.", "Black holes pull you through to a new sector, full of new kinds of planet."],
             ].map(([head, body], i) => (
               <li key={head} className="flex gap-3">
                 <Hand className="w-4 shrink-0 text-[20px] leading-[1]">{i + 1}</Hand>
@@ -505,9 +667,25 @@ export default function SlingGame() {
                 <Hand className="mt-0.5 text-[19px] leading-none" style={{ color: INK.pencil }}>
                   {ui.stars > 0 ? `${ui.stars} ${ui.stars === 1 ? "star" : "stars"}` : "hops"}
                 </Hand>
+                <div className="mt-1 text-[12px] font-medium" style={{ color: INK.pencil }}>
+                  {THEMES[themeOf(ui.sector)].name}
+                  {ui.toHole !== null && <> · {ui.toHole === 0 ? "falling through" : ui.toHole === 1 ? "black hole next" : `${ui.toHole} to the black hole`}</>}
+                </div>
               </div>
             )}
           </div>
+
+          {ui.banner && ui.screen === "play" && (
+            <div
+              key={ui.banner.id}
+              className="pointer-events-none absolute inset-x-0 top-[34%] z-10 flex flex-col items-center px-6 text-center transition-[opacity,translate] duration-500 starting:translate-y-2 starting:opacity-0"
+              style={{ textShadow: HALO }}
+              role="status"
+            >
+              <Hand className="text-[40px] leading-none">{ui.banner.title}</Hand>
+              <div className="mt-1 text-[15px] font-semibold">{ui.banner.sub}</div>
+            </div>
+          )}
 
           {ui.screen === "title" && (
             <div className="pointer-events-none absolute inset-0 flex flex-col justify-between px-6 pb-[max(28px,env(safe-area-inset-bottom))] pt-[11vh]" style={{ textShadow: HALO }}>
@@ -521,6 +699,13 @@ export default function SlingGame() {
                     today&rsquo;s best: {ui.day.best.hops} ({ui.day.tries} {ui.day.tries === 1 ? "try" : "tries"})
                   </Hand>
                 )}
+                <div className="mt-6">
+                  <AtlasStrip charted={ui.progress.charted} />
+                  <div className="mt-1.5 text-[13px] font-medium" style={{ color: INK.pencil }}>
+                    Atlas {ui.progress.charted.length}/{BODY_KINDS.length}
+                    {ui.progress.deepestHops > 0 && <> · deepest run {ui.progress.deepestHops}, sector {ui.progress.deepestSector + 1}</>}
+                  </div>
+                </div>
               </div>
               <div className="flex items-end justify-between gap-4">
                 <div className="text-[15px] font-medium leading-tight">
@@ -554,9 +739,9 @@ export default function SlingGame() {
                 <div id="sling-result" className="mt-3 flex items-end gap-2" aria-live="polite">
                   <span className="text-[84px] font-semibold leading-[0.8] tracking-[-0.05em] tabular-nums">{run.hops}</span>
                   <span className="pb-1 text-[18px] font-medium">{run.hops === 1 ? "hop" : "hops"}</span>
-                  {ui.newBest && (
-                    <Hand className="mb-auto ml-auto -rotate-6 text-[26px] leading-none" aria-label="New best today">
-                      new best!
+                  {(ui.newBest || ui.deeper) && (
+                    <Hand className="mb-auto ml-auto -rotate-6 text-[26px] leading-none" aria-label={ui.deeper ? "Deepest run ever" : "New best today"}>
+                      {ui.deeper ? "deepest ever!" : "new best!"}
                     </Hand>
                   )}
                 </div>
@@ -564,9 +749,22 @@ export default function SlingGame() {
                   {ui.newBest ? "Best today" : `Best today: ${ui.day.best?.hops ?? 0}`} · try {ui.day.tries} · {run.stars} {run.stars === 1 ? "star" : "stars"} · {run.bullseyes}{" "}
                   {run.bullseyes === 1 ? "bullseye" : "bullseyes"}
                 </div>
+                <div className="mt-1 text-[13px] font-medium">
+                  Sector {run.sector + 1}, {THEMES[themeOf(run.sector)].name}
+                </div>
                 {run.record.length > 0 && (
                   <div className="mt-3">
                     <RecordDots record={run.record} />
+                  </div>
+                )}
+                {endHole !== null && endHole > 0 && (
+                  <Hand className="mt-2 block text-[20px] leading-tight">
+                    {endHole === 1 ? "the black hole was one hop away" : `the black hole was ${endHole} hops away`}
+                  </Hand>
+                )}
+                {ui.charted.length > 0 && (
+                  <div className="mt-2 text-[13px]" style={{ color: INK.pencil }}>
+                    New in your atlas: {ui.charted.map((k) => BODY_INFO[k].name).join(", ")}
                   </div>
                 )}
                 <div className="mt-5 grid grid-cols-2 gap-2">
@@ -643,6 +841,12 @@ export default function SlingGame() {
         </div>
 
         <aside className="hidden w-[280px] shrink-0 flex-col justify-end gap-6 px-8 py-10 lg:flex">
+          <div>
+            <div className="mb-2 text-[13px] font-medium" style={{ color: INK.pencil }}>
+              Atlas {ui.progress.charted.length}/{BODY_KINDS.length}
+            </div>
+            <AtlasStrip charted={ui.progress.charted} size={27} />
+          </div>
           <div className="text-[15px] font-medium leading-snug">
             <div>{today.label}.</div>
             <div style={{ color: INK.pencil }}>Daily sky #{today.no}</div>

@@ -1,6 +1,6 @@
-import { WORLD_W, planetPos, type Planet } from "@/lib/sling/course";
+import { THEMES, WORLD_W, planetPos, themeOf, wellRadius, type BodyKind, type Planet } from "@/lib/sling/course";
 import { mulberry32 } from "@/lib/sling/rng";
-import { decayProgress, launchDirection, type GameState } from "@/lib/sling/sim";
+import { WARP_TIME, decayProgress, launchDirection, type GameState } from "@/lib/sling/sim";
 
 /** Graphite on drafting paper: one ink in a few weights, no colour. */
 export const INK = {
@@ -55,9 +55,11 @@ export interface Fx {
   floaters: Floater[];
   trail: { x: number; y: number }[];
   shake: number;
+  /** 1 just after coming out of a black hole, fading to 0. */
+  warp: number;
 }
 
-export const newFx = (): Fx => ({ particles: [], rings: [], floaters: [], trail: [], shake: 0 });
+export const newFx = (): Fx => ({ particles: [], rings: [], floaters: [], trail: [], shake: 0, warp: 0 });
 
 /** Graphite dust: a few small specks thrown off an impact. */
 export function burst(fx: Fx, x: number, y: number, count: number, speed: number) {
@@ -94,6 +96,7 @@ export function updateFx(fx: Fx, dt: number) {
   }
   fx.floaters = fx.floaters.filter((f) => f.life > 0);
   fx.shake = Math.max(0, fx.shake - dt * 30);
+  fx.warp = Math.max(0, fx.warp - dt * 1.1);
 }
 
 let grainTile: HTMLCanvasElement | null = null;
@@ -217,6 +220,310 @@ export function drawPlanet(ctx: CanvasRenderingContext2D, x: number, y: number, 
   ctx.restore();
 }
 
+
+const hash = (a: number, b: number) => {
+  const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+  return h - Math.floor(h);
+};
+
+function paperDisc(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, alpha: number) {
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = INK.paper;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.fill();
+}
+
+/** Banded like a gas giant, with a storm drifting across it. */
+function drawGiant(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, alpha: number, t: number, w: number) {
+  paperDisc(ctx, x, y, r, alpha);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, r - 0.5, 0, TAU);
+  ctx.clip();
+  ctx.lineWidth = w * 0.8;
+  const bands = 6;
+  for (let b = 1; b < bands; b++) {
+    const by = y - r + (2 * r * b) / bands;
+    ctx.globalAlpha = alpha * (b % 2 ? 0.9 : 0.45);
+    ctx.beginPath();
+    for (let k = 0; k <= 24; k++) {
+      const px = x - r + (2 * r * k) / 24;
+      const py = by + Math.sin(k * 0.7 + t * 0.9 + b) * r * 0.035;
+      if (k === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+  const sx = x + Math.cos(t * 0.25) * r * 0.35;
+  const sy = y + r * 0.27;
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = INK.paper;
+  ctx.beginPath();
+  ctx.ellipse(sx, sy, r * 0.27, r * 0.12, 0, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(sx, sy, r * 0.12, r * 0.05, 0, 0, TAU);
+  ctx.stroke();
+  ctx.restore();
+  ctx.globalAlpha = alpha;
+  ctx.lineWidth = w * 1.4;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.stroke();
+}
+
+/** A small dense core sweeping two beams around, like a lighthouse. */
+function drawPulsar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, alpha: number, t: number, w: number) {
+  ctx.save();
+  ctx.globalAlpha = alpha * 0.75;
+  ctx.lineWidth = w * 0.8;
+  for (const dir of [0, Math.PI]) {
+    const a = t * 1.8 + dir;
+    const L = r * 3.4;
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(a - 0.14) * r, y + Math.sin(a - 0.14) * r);
+    ctx.lineTo(x + Math.cos(a - 0.2) * L, y + Math.sin(a - 0.2) * L);
+    ctx.moveTo(x + Math.cos(a + 0.14) * r, y + Math.sin(a + 0.14) * r);
+    ctx.lineTo(x + Math.cos(a + 0.2) * L, y + Math.sin(a + 0.2) * L);
+    ctx.stroke();
+  }
+  ctx.restore();
+  paperDisc(ctx, x, y, r, alpha);
+  ctx.lineWidth = w * 0.8;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.66, 0, TAU);
+  ctx.stroke();
+  ctx.fillStyle = INK.ink;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.36, 0, TAU);
+  ctx.fill();
+  ctx.lineWidth = w * 1.15;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.stroke();
+}
+
+/** A turning crystal: an uneven polygon with its facets drawn in. */
+function drawShard(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, alpha: number, t: number, w: number, seed: number) {
+  const n = 6;
+  const rot = t * 0.5;
+  const pts: [number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const a = rot + (i / n) * TAU + Math.sin(seed + i * 1.7) * 0.25;
+    const rr = r * (0.88 + 0.2 * Math.sin(seed * 2.3 + i * 2.1));
+    pts.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]);
+  }
+  const poly = () => {
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+    ctx.closePath();
+  };
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = INK.paper;
+  poly();
+  ctx.fill();
+  const cx = x + Math.cos(rot + 2) * r * 0.18;
+  const cy = y + Math.sin(rot + 2) * r * 0.18;
+  // Hatch one facet, the shaded one.
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(pts[3][0], pts[3][1]);
+  ctx.lineTo(pts[4][0], pts[4][1]);
+  ctx.closePath();
+  ctx.clip();
+  ctx.lineWidth = w * 0.6;
+  for (let c = -r * 2; c < r * 2; c += Math.max(3, r / 4)) {
+    ctx.beginPath();
+    ctx.moveTo(x - r * 2, y + c - r * 2);
+    ctx.lineTo(x + r * 2, y + c + r * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.lineWidth = w * 0.6;
+  ctx.globalAlpha = alpha * 0.75;
+  ctx.beginPath();
+  for (const [px, py] of pts) {
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  ctx.globalAlpha = alpha;
+  ctx.lineWidth = w * 1.2;
+  ctx.lineJoin = "round";
+  poly();
+  ctx.stroke();
+}
+
+/** A tiny solid star with rays. */
+function drawDwarf(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, alpha: number, t: number, w: number) {
+  ctx.globalAlpha = alpha;
+  ctx.lineWidth = w;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = t * 0.4 + (i / 8) * TAU;
+    const out = i % 2 ? 1.75 : 2.1;
+    ctx.moveTo(x + Math.cos(a) * r * 1.4, y + Math.sin(a) * r * 1.4);
+    ctx.lineTo(x + Math.cos(a) * r * out, y + Math.sin(a) * r * out);
+  }
+  ctx.stroke();
+  ctx.fillStyle = INK.ink;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.fill();
+}
+
+/** The one solid black thing in the sky: a hole with a tilted disc and arms spiralling into it. */
+function drawHole(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, alpha: number, t: number, w: number, well: number) {
+  ctx.save();
+  ctx.strokeStyle = INK.pencil;
+  ctx.globalAlpha = alpha * 0.5;
+  ctx.lineWidth = 0.9;
+  for (let arm = 0; arm < 3; arm++) {
+    ctx.beginPath();
+    for (let k = 0; k <= 40; k++) {
+      const f = k / 40;
+      const rr = well * 0.92 - (well * 0.92 - r * 1.6) * f;
+      const a = -t * 0.9 + (arm * TAU) / 3 + f * 3.4;
+      if (k === 0) ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+      else ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+  const tilt = -0.22;
+  ellipseHalves(ctx, x, y, r * 3.2, r * 0.9, tilt, true, w * 0.8, alpha * 0.6);
+  ellipseHalves(ctx, x, y, r * 2.5, r * 0.7, tilt, true, w * 0.9, alpha * 0.9);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = INK.ink;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.fill();
+  // The near side of the disc passes in front of the hole.
+  ctx.lineWidth = w;
+  ctx.strokeStyle = INK.paper;
+  ctx.beginPath();
+  ctx.ellipse(x, y, r * 2.5, r * 0.7, tilt, 0.25, Math.PI - 0.25);
+  ctx.stroke();
+  ctx.strokeStyle = INK.ink;
+  ctx.globalAlpha = alpha * 0.6;
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 1.35, 0, TAU);
+  ctx.stroke();
+}
+
+/** Any body in the sky, drawn the way its kind looks. */
+export function drawBody(ctx: CanvasRenderingContext2D, kind: BodyKind, x: number, y: number, r: number, alpha = 1, t = 0, weight = 1, extra: { well?: number; seed?: number } = {}) {
+  if (kind === "globe" || kind === "hatched" || kind === "ringed") {
+    drawPlanet(ctx, x, y, r, kind === "globe" ? 0 : kind === "hatched" ? 1 : 2, alpha, t, weight);
+    return;
+  }
+  ctx.save();
+  ctx.strokeStyle = INK.ink;
+  ctx.lineCap = "round";
+  const w = 1.25 * weight;
+  if (kind === "giant") drawGiant(ctx, x, y, r, alpha, t, w);
+  else if (kind === "pulsar") drawPulsar(ctx, x, y, r, alpha, t, w);
+  else if (kind === "shard") drawShard(ctx, x, y, r, alpha, t, w, extra.seed ?? 0);
+  else if (kind === "dwarf") drawDwarf(ctx, x, y, r, alpha, t, w);
+  else drawHole(ctx, x, y, r, alpha, t, w, extra.well ?? r * 5);
+  ctx.restore();
+}
+
+/** Faint pattern behind each sector, in world space so it scrolls with the sky. The ruler stays on top in every sector. */
+function drawPattern(ctx: CanvasRenderingContext2D, v: View, s: number, theme: number, now: number) {
+  if (theme === 0) return;
+  const wh = worldHeight(v);
+  const sy = (y: number) => (y - v.camY) * s;
+  ctx.save();
+  ctx.strokeStyle = INK.ghost;
+  ctx.lineWidth = 1;
+  if (theme === 1) {
+    // The Swell: contour lines, like a weather map.
+    const step = 46;
+    const from = Math.floor(v.camY / step) * step - step;
+    for (let y = from; y < v.camY + wh + step; y += step) {
+      ctx.beginPath();
+      for (let k = 0; k <= 24; k++) {
+        const wx = (WORLD_W * k) / 24;
+        const wy = y + Math.sin(wx / 60 + y * 0.013 + now / 4000) * 9;
+        if (k === 0) ctx.moveTo(wx * s, sy(wy));
+        else ctx.lineTo(wx * s, sy(wy));
+      }
+      ctx.stroke();
+    }
+  } else if (theme === 2) {
+    // Shard belt: an isometric grid.
+    const step = 44;
+    const rise = WORLD_W * Math.tan(Math.PI / 6);
+    const from = Math.floor((v.camY - rise) / step) * step;
+    ctx.beginPath();
+    for (let c = from; c < v.camY + wh + rise; c += step) {
+      ctx.moveTo(0, sy(c));
+      ctx.lineTo(WORLD_W * s, sy(c + rise));
+      ctx.moveTo(0, sy(c + rise));
+      ctx.lineTo(WORLD_W * s, sy(c));
+    }
+    ctx.stroke();
+  } else {
+    // Deep field: a polar chart and scattered crosses for far-off stars.
+    const span = 900;
+    const base = Math.floor(v.camY / span) * span;
+    for (const cy of [base + span / 2, base + span * 1.5]) {
+      ctx.beginPath();
+      for (let rr = 80; rr <= 480; rr += 80) {
+        ctx.moveTo((WORLD_W / 2 + rr) * s, sy(cy));
+        ctx.arc((WORLD_W / 2) * s, sy(cy), rr * s, 0, TAU);
+      }
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * TAU;
+        ctx.moveTo((WORLD_W / 2 + Math.cos(a) * 80) * s, sy(cy + Math.sin(a) * 80));
+        ctx.lineTo((WORLD_W / 2 + Math.cos(a) * 480) * s, sy(cy + Math.sin(a) * 480));
+      }
+      ctx.stroke();
+    }
+    ctx.strokeStyle = INK.faint;
+    ctx.beginPath();
+    const cell = 60;
+    const c0 = Math.floor(v.camY / cell);
+    for (let cyi = c0; cyi < c0 + wh / cell + 2; cyi++) {
+      for (let cxi = 0; cxi < WORLD_W / cell; cxi++) {
+        if (hash(cxi, cyi) > 0.3) continue;
+        const px = (cxi + hash(cyi, cxi)) * cell * s;
+        const py = sy((cyi + hash(cxi + 7, cyi)) * cell);
+        ctx.moveTo(px - 3, py);
+        ctx.lineTo(px + 3, py);
+        ctx.moveTo(px, py - 3);
+        ctx.lineTo(px, py + 3);
+      }
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Streaks rushing past while the camera swoops up after a warp, in screen space. */
+function drawWarpStreaks(ctx: CanvasRenderingContext2D, v: View, k: number, now: number) {
+  ctx.save();
+  ctx.strokeStyle = INK.ink;
+  ctx.lineCap = "round";
+  for (let i = 0; i < 30; i++) {
+    const x = hash(i, 3) * v.w;
+    const len = (30 + hash(i, 9) * 90) * k;
+    const y = ((hash(i, 5) * (v.h + 200) + now * (1.2 + hash(i, 1))) % (v.h + 200)) - 100;
+    ctx.globalAlpha = k * (0.25 + hash(i, 2) * 0.45);
+    ctx.lineWidth = 0.6 + hash(i, 4) * 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, y + len);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 /** A small four-point mark, sketched in outline. */
 export function drawSparkle(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, rot: number) {
   ctx.save();
@@ -300,6 +607,8 @@ export function drawScene(ctx: CanvasRenderingContext2D, o: DrawOptions) {
   ctx.setLineDash([]);
   ctx.fillStyle = INK.paper;
   ctx.fillRect(0, 0, v.w, v.h);
+  const theme = themeOf(g.course.planets[g.planet].sector);
+  drawPattern(ctx, v, s, theme, o.reduced ? 0 : now);
   drawBackdrop(ctx, v, s, hand);
 
   ctx.save();
@@ -341,14 +650,24 @@ export function drawScene(ctx: CanvasRenderingContext2D, o: DrawOptions) {
   // Wells still ahead, dashed, with a pencilled letter.
   for (const { x, y, p, i } of pos) {
     if (i <= g.hops || i === g.planet) continue;
+    const well = wellRadius(p, g.t);
     ctx.save();
     ctx.strokeStyle = INK.pencil;
+    if (p.pulse) {
+      // The widest the well gets, as a faint dotted guide.
+      ctx.globalAlpha = 0.5;
+      ctx.lineWidth = 0.8;
+      ctx.setLineDash([1, 5]);
+      ctx.beginPath();
+      ctx.arc(x, y, p.capture, 0, TAU);
+      ctx.stroke();
+    }
     ctx.globalAlpha = 0.85;
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 5]);
+    ctx.lineWidth = p.kind === "hole" ? 1.3 : 1;
+    ctx.setLineDash(p.kind === "hole" ? [2, 4] : [4, 5]);
     ctx.lineDashOffset = o.reduced ? 0 : ((now / 70) % 9) * (i % 2 ? 1 : -1);
     ctx.beginPath();
-    ctx.arc(x, y, p.capture, 0, TAU);
+    ctx.arc(x, y, well, 0, TAU);
     ctx.stroke();
     ctx.setLineDash([]);
     // Ticks where the axes cross the well.
@@ -356,15 +675,18 @@ export function drawScene(ctx: CanvasRenderingContext2D, o: DrawOptions) {
     for (let k = 0; k < 4; k++) {
       const a = (k * Math.PI) / 2;
       ctx.beginPath();
-      ctx.moveTo(x + Math.cos(a) * (p.capture - 4), y + Math.sin(a) * (p.capture - 4));
-      ctx.lineTo(x + Math.cos(a) * (p.capture + 4), y + Math.sin(a) * (p.capture + 4));
+      ctx.moveTo(x + Math.cos(a) * (well - 4), y + Math.sin(a) * (well - 4));
+      ctx.lineTo(x + Math.cos(a) * (well + 4), y + Math.sin(a) * (well + 4));
       ctx.stroke();
     }
     ctx.fillStyle = INK.pencil;
     ctx.font = `19px ${hand}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(planetLabel(i), x - p.capture * 0.78, y - p.capture * 0.78);
+    if (p.kind === "hole") {
+      ctx.fillStyle = INK.ink;
+      ctx.fillText(`black hole \u2192 ${THEMES[themeOf(p.sector + 1)].name.toLowerCase()}`, x, y - p.capture - 16);
+    } else ctx.fillText(planetLabel(i), x - p.capture * 0.78, y - p.capture * 0.78);
     ctx.restore();
   }
 
@@ -410,7 +732,30 @@ export function drawScene(ctx: CanvasRenderingContext2D, o: DrawOptions) {
     const visited = i < g.planet || (i <= g.hops && i !== g.planet);
     const danger = i === g.planet && g.phase === "orbit" && decayProgress(g) > 0.82;
     const wob = danger && !o.reduced ? Math.sin(now / 30) * 0.7 : 0;
-    drawPlanet(ctx, x + wob, y, p.r, p.ink, visited ? 0.35 : 1, spin + i, 1);
+    drawBody(ctx, p.kind, x + wob, y, p.r, visited ? 0.35 : 1, spin + i, 1, { well: p.capture, seed: i });
+  }
+
+  // Falling in: the sky streams into the hole.
+  if (g.phase === "warp" && !o.reduced) {
+    const p = planets[g.planet];
+    const c = planetPos(p, g.t);
+    const k = Math.min(1, g.warpAge / WARP_TIME);
+    ctx.save();
+    ctx.strokeStyle = INK.ink;
+    ctx.lineCap = "round";
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * TAU + i * 0.37;
+      const span = 260;
+      const rr = p.r * 1.5 + ((((i * 53 - now * 0.22 * (1 + 3 * k)) % span) + span) % span);
+      const len = 10 + 26 * k;
+      ctx.globalAlpha = Math.min(1, k * 1.6) * 0.55 * (1 - rr / (span + p.r * 2));
+      ctx.lineWidth = 0.7 + k;
+      ctx.beginPath();
+      ctx.moveTo(c.x + Math.cos(a) * rr, c.y + Math.sin(a) * rr);
+      ctx.lineTo(c.x + Math.cos(a) * (rr + len), c.y + Math.sin(a) * (rr + len));
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   // Aim guide for the opening hops: a dashed line with an arrow.
@@ -498,13 +843,14 @@ export function drawScene(ctx: CanvasRenderingContext2D, o: DrawOptions) {
     ctx.restore();
   }
   ctx.restore();
+  if (fx.warp > 0 && !o.reduced) drawWarpStreaks(ctx, v, fx.warp, now);
 }
 
 /** Camera top for the current state: the planet sits in the lower third, flights stay in view. */
 export function cameraTarget(g: GameState, v: View): number {
   const wh = worldHeight(v);
   const p = planetPos(g.course.planets[g.planet], g.t);
-  let top = p.y - wh * 0.66;
+  let top = p.y - wh * (g.phase === "warp" ? 0.5 : 0.66);
   if (g.phase === "flight" || g.phase === "dead") top = Math.min(top, g.y - wh * 0.42);
   return top;
 }

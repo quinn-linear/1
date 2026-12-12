@@ -1,18 +1,22 @@
-import { COURSE_LENGTH, STAR_RADIUS, WORLD_W, planetPos, type Course } from "./course.ts";
+import { COURSE_LENGTH, STAR_RADIUS, WORLD_W, planetPos, wellRadius, type BodyKind, type Course } from "./course.ts";
 
 export const SPEED = 205;
 export const STEP = 1 / 120;
 /** A fling that has not found a well after this long is lost in space. */
 export const MAX_FLIGHT = 2.4;
 const SURFACE_GAP = 4;
+/** Seconds spent spiralling into a black hole before you come out in the next sector. */
+export const WARP_TIME = 1.25;
 const EDGE = 24;
 
-export type Phase = "ready" | "orbit" | "flight" | "dead";
+export type Phase = "ready" | "orbit" | "flight" | "warp" | "dead";
 export type DeathCause = "crash" | "drift";
 
 export type GameEvent =
   | { type: "launch"; x: number; y: number }
-  | { type: "capture"; planet: number; bullseye: boolean; fresh: boolean; x: number; y: number }
+  | { type: "capture"; planet: number; kind: BodyKind; bullseye: boolean; fresh: boolean; streak: number; x: number; y: number }
+  | { type: "warp"; planet: number; x: number; y: number }
+  | { type: "arrive"; planet: number; sector: number }
   | { type: "star"; index: number; x: number; y: number }
   | { type: "dead"; cause: DeathCause; x: number; y: number };
 
@@ -36,6 +40,11 @@ export interface GameState {
   hops: number;
   stars: number;
   bullseyes: number;
+  /** Bullseyes in a row on new planets. */
+  streak: number;
+  /** Deepest sector reached (0 = Home orbit). */
+  sector: number;
+  warpAge: number;
   collected: boolean[];
   /** One entry per new planet reached, true for a bullseye. */
   record: boolean[];
@@ -65,6 +74,9 @@ export function newGame(course: Course): GameState {
     hops: 0,
     stars: 0,
     bullseyes: 0,
+    streak: 0,
+    sector: 0,
+    warpAge: 0,
     collected: new Array(course.stars.length).fill(false),
     record: [],
     cause: null,
@@ -104,10 +116,50 @@ function die(s: GameState, cause: DeathCause) {
   s.events.push({ type: "dead", cause, x: s.x, y: s.y });
 }
 
+/** Comes out of the black hole parked on the first planet of the next sector, waiting for a fling. */
+function arrive(s: GameState) {
+  const planets = s.course.planets;
+  const next = s.planet + 1;
+  if (next >= planets.length) {
+    die(s, "drift");
+    return;
+  }
+  const q = planets[next];
+  const c = planetPos(q, s.t);
+  s.planet = next;
+  s.sector = Math.max(s.sector, q.sector);
+  s.phase = "ready";
+  s.radius = q.capture * 0.82;
+  s.orbitStart = s.radius;
+  s.orbitAge = 0;
+  s.angle = Math.PI;
+  s.spin = 1;
+  s.x = c.x + Math.cos(s.angle) * s.radius;
+  s.y = c.y + Math.sin(s.angle) * s.radius;
+  if (next > s.hops) {
+    for (let k = s.hops + 1; k <= next; k++) s.record.push(false);
+    s.hops = next;
+  }
+  s.events.push({ type: "arrive", planet: next, sector: q.sector });
+}
+
 export function step(s: GameState, dt = STEP): void {
   if (s.phase === "dead") return;
   s.t += dt;
   const planets = s.course.planets;
+  if (s.phase === "warp") {
+    s.warpAge += dt;
+    const p = planets[s.planet];
+    const c = planetPos(p, s.t);
+    const k = Math.min(1, s.warpAge / WARP_TIME);
+    // Spirals in, faster and faster, then gone.
+    s.radius = s.orbitStart * (1 - k) * (1 - k) + 0.5;
+    s.angle += (s.spin * SPEED * (1 + 3 * k) * dt) / Math.max(s.radius, 14);
+    s.x = c.x + Math.cos(s.angle) * s.radius;
+    s.y = c.y + Math.sin(s.angle) * s.radius;
+    if (k >= 1) arrive(s);
+    return;
+  }
   if (s.phase === "ready" || s.phase === "orbit") {
     const p = planets[s.planet];
     const c = planetPos(p, s.t);
@@ -116,7 +168,7 @@ export function step(s: GameState, dt = STEP): void {
       const k = Math.min(1, s.orbitAge / p.decay);
       s.radius = s.orbitStart + (p.r + SURFACE_GAP - s.orbitStart) * k;
     }
-    s.angle += (s.spin * SPEED * dt) / s.radius;
+    s.angle += (s.spin * SPEED * p.spin * dt) / s.radius;
     s.x = c.x + Math.cos(s.angle) * s.radius;
     s.y = c.y + Math.sin(s.angle) * s.radius;
     if (s.phase === "orbit" && s.orbitAge >= p.decay) die(s, "crash");
@@ -146,12 +198,13 @@ export function step(s: GameState, dt = STEP): void {
     const rx = s.x - c.x;
     const ry = s.y - c.y;
     const dist = Math.hypot(rx, ry);
-    if (dist > p.capture) continue;
+    if (dist > wellRadius(p, s.t)) continue;
     const cross = rx * s.vy - ry * s.vx;
     const impact = Math.abs(cross) / SPEED;
     const bullseye = impact <= Math.max(8, p.r * 0.6);
     const fresh = i > s.hops;
-    s.phase = "orbit";
+    s.phase = p.kind === "hole" ? "warp" : "orbit";
+    s.warpAge = 0;
     s.planet = i;
     s.radius = dist;
     s.orbitStart = dist;
@@ -162,8 +215,10 @@ export function step(s: GameState, dt = STEP): void {
       for (let k = s.hops + 1; k <= i; k++) s.record.push(k === i && bullseye);
       s.hops = i;
       if (bullseye) s.bullseyes++;
+      s.streak = bullseye ? s.streak + 1 : 0;
     }
-    s.events.push({ type: "capture", planet: i, bullseye, fresh, x: s.x, y: s.y });
+    s.events.push({ type: "capture", planet: i, kind: p.kind, bullseye, fresh, streak: s.streak, x: s.x, y: s.y });
+    if (s.phase === "warp") s.events.push({ type: "warp", planet: i, x: c.x, y: c.y });
     return;
   }
   const home = planets[s.planet];

@@ -13,6 +13,10 @@ export const HAPTICS = {
   crash: [70, 40, 120],
   drift: [40, 60, 40],
   newBest: [20, 60, 20, 60, 45],
+  /** Pulled into a black hole: a rumble that tightens. */
+  warp: [40, 50, 30, 40, 20, 30, 12],
+  /** A new body charted in the atlas. */
+  chart: [8, 50, 8, 50, 18],
 } as const satisfies Record<string, readonly number[]>;
 
 export type HapticName = keyof typeof HAPTICS;

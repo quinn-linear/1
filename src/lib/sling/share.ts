@@ -4,6 +4,8 @@ export interface RunSummary {
   bullseyes: number;
   /** One entry per planet reached, true for a bullseye. */
   record: boolean[];
+  /** Deepest sector reached: how many black holes you fell through. */
+  sector: number;
 }
 
 export interface DayRecord {
@@ -39,7 +41,7 @@ export function shareText(dayNo: number, run: RunSummary, tries: number, url: st
   const lines = [
     `SLING #${dayNo} \u2014 ${run.hops} ${run.hops === 1 ? "hop" : "hops"}`,
     emojiStrip(run.record),
-    `\u2B50 ${run.stars}  \u{1F3AF} ${run.bullseyes}  \u00B7  ${tries} ${tries === 1 ? "try" : "tries"}`,
+    `\u2B50 ${run.stars}  \u{1F3AF} ${run.bullseyes}${run.sector > 0 ? `  \u{1F573}\uFE0F ${run.sector}` : ""}  \u00B7  ${tries} ${tries === 1 ? "try" : "tries"}`,
   ];
   if (url) lines.push(url);
   return lines.join("\n");
@@ -57,7 +59,7 @@ export function parseDayRecord(raw: string | null): DayRecord {
     const b = v.best as Partial<RunSummary> | null | undefined;
     const best =
       b && typeof b.hops === "number" && typeof b.stars === "number" && typeof b.bullseyes === "number" && Array.isArray(b.record)
-        ? { hops: b.hops, stars: b.stars, bullseyes: b.bullseyes, record: b.record.map(Boolean) }
+        ? { hops: b.hops, stars: b.stars, bullseyes: b.bullseyes, record: b.record.map(Boolean), sector: typeof b.sector === "number" ? b.sector : 0 }
         : null;
     return { best, tries };
   } catch {
