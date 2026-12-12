@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Afterglow · Daily flight</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: #fff1cc;
+        background: #071417;
+        font: 16px system-ui;
+        text-align: center;
+        touch-action: manipulation;
+        user-select: none;
+      }
+      main {
+        height: 100svh;
+        min-height: 480px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-evenly;
+        position: relative;
+        isolation: isolate;
+        background: radial-gradient(
+          ellipse at 50% 70%,
+          #265052,
+          #0b2229 56%,
+          #050e17
+        );
+      }
+      #night {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: -1;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      h1,
+      h2 {
+        font:
+          normal clamp(40px, 7svh, 84px)/1 Georgia,
+          serif;
+        letter-spacing: -0.045em;
+        text-shadow: 0 0 34px #ffa32c55;
+      }
+      small,
+      header p,
+      button,
+      a,
+      output {
+        font: 600 11px/1.4 monospace;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: #ffcf80;
+      }
+      header p {
+        margin-top: 9px;
+      }
+      section {
+        width: min(94vw, 500px);
+        display: flex;
+        justify-content: space-around;
+      }
+      section div {
+        width: 33%;
+        display: grid;
+        gap: 3px;
+      }
+      b {
+        font: 26px Georgia;
+        font-variant-numeric: tabular-nums;
+      }
+      article {
+        position: relative;
+        width: min(100vw, 60svh, 680px);
+        aspect-ratio: 1;
+        flex: none;
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      #lamp {
+        position: absolute;
+        left: 35%;
+        top: 28%;
+        width: 30%;
+        height: 44%;
+        filter: drop-shadow(0 0 15px #ffa62d88);
+      }
+      footer {
+        min-height: 74px;
+        font-size: clamp(13px, 2vw, 16px);
+        line-height: 1.6;
+      }
+      footer strong {
+        font: italic 21px Georgia;
+      }
+      em {
+        font-style: normal;
+        color: #ffcf70;
+      }
+      i {
+        font-style: normal;
+        color: #ff9381;
+      }
+      output {
+        display: block;
+        min-height: 17px;
+        margin-top: 5px;
+      }
+      button,
+      a {
+        display: inline-block;
+        text-decoration: none;
+        cursor: pointer;
+        border: 1px solid #e9c79066;
+        color: #ffe3ad;
+        background: #10262b;
+        border-radius: 28px;
+        padding: 14px 18px;
+        letter-spacing: 0.08em;
+      }
+      button:hover,
+      a:hover {
+        border-color: white;
+      }
+      #retry {
+        background: #ffce76;
+        color: #231908;
+        display: block;
+        margin: 20px auto 12px;
+        width: 85%;
+      }
+      #end {
+        position: absolute;
+        inset: 0;
+        background: #031016cc;
+        backdrop-filter: blur(6px);
+        place-content: center;
+        z-index: 2;
+      }
+      #end:not([hidden]) {
+        display: grid;
+      }
+      #end p {
+        margin: 15px 0;
+      }
+      #result {
+        font: 64px Georgia;
+        color: #ffce76;
+      }
+      #stamp {
+        display: block;
+        letter-spacing: 0.08em;
+      }
+      textarea {
+        width: 280px;
+        margin: 12px auto;
+        user-select: text;
+      }
+      #board {
+        touch-action: none;
+        cursor: pointer;
+      }
+      #end h2 {
+        font-size: 40px;
+      }
+      @media (max-height: 620px) {
+        article {
+          width: min(94vw, 52svh);
+        }
+        header p {
+          margin-top: 3px;
+        }
+        footer {
+          min-height: 55px;
+        }
+        footer strong {
+          font-size: 17px;
+        }
+        b {
+          font-size: 20px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="board">
+      <canvas id="night" aria-hidden="true"></canvas>
+      <header>
+        <h1>Afterglow</h1>
+        <p>✦ &nbsp; Daily flight · <span id="date"></span> &nbsp; ✦</p>
+      </header>
+      <section>
+        <div><small>Score</small><b id="points">0</b></div>
+        <div><small>Time</small><b id="clock">30s</b></div>
+        <div><small>Best</small><b id="best">0</b></div>
+      </section>
+      <article>
+        <svg id="lamp" viewBox="0 0 120 176" aria-hidden="true">
+          <defs>
+            <radialGradient id="silk">
+              <stop stop-color="#fffaca" />
+              <stop offset=".53" stop-color="#ffcf56" />
+              <stop offset="1" stop-color="#d65b16" />
+            </radialGradient>
+          </defs>
+          <g stroke="#e3aa4c" stroke-width="2" fill="#271e18">
+            <circle cx="60" cy="23" r="14" fill="none" />
+            <path d="M60 124v37m-3-15-3 23m9-23 3 23" />
+            <path d="M37 42V28H83V42M37 119v13H83v-13" />
+            <rect
+              x="13"
+              y="38"
+              width="94"
+              height="85"
+              rx="33"
+              fill="url(#silk)"
+            />
+          </g>
+          <g fill="none" stroke="#7f300e" opacity=".55">
+            <path
+              d="M41 39Q16 79 41 122M79 39Q104 79 79 122M51 39Q39 79 51 122M69 39Q81 79 69 122"
+            />
+            <path
+              d="M20 51Q60 58 100 51M16 61Q60 68 104 61M13 74Q60 79 107 74M13 87Q60 92 107 87M16 99Q60 105 104 99M21 110Q60 117 99 110"
+            />
+          </g>
+          <path
+            fill="#8c3717"
+            d="M60 61Q62 79 75 81Q62 83 60 101Q58 83 45 81Q58 79 60 61"
+          />
+          <circle cx="60" cy="142" r="5" fill="#ef8733" />
+        </svg>
+        <canvas
+          id="orbit"
+          aria-label="Firefly orbit. Tap or press Space to fly and reverse direction."
+        ></canvas>
+      </article>
+      <footer>
+        <strong id="hint">Tap or press Space to fly</strong>
+        <p>Collect <em>✦ gold</em> · Reverse to avoid <i>red trails</i></p>
+        <output id="feedback"></output>
+      </footer>
+      <div id="end" hidden>
+        <small id="outcome"></small>
+        <h2 id="result"></h2>
+        <p id="stats"></p>
+        <small id="stamp"></small><button id="retry">Fly again · Space</button>
+        <div>
+          <button id="copy">Copy run</button>
+          <a id="draft" target="_blank" rel="noopener noreferrer"
+            >Draft on X ↗</a
+          >
+        </div>
+        <textarea
+          hidden
+          readonly
+          id="manual"
+          aria-label="Copy this result"
+        ></textarea>
+      </div>
+    </main>
+    <script>
+      const $ = (id) => document.getElementById(id),
+        tau = 2 * Math.PI,
+        ctx = $("orbit").getContext("2d");
+      const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      function random(seed) {
+        return () => {
+          seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+          return seed / 4294967296;
+        };
+      }
+      function resize() {
+        const bg = $("night"),
+          w = bg.clientWidth,
+          h = bg.clientHeight,
+          d = Math.min(devicePixelRatio, 2),
+          c = bg.getContext("2d"),
+          rng = random(907);
+        bg.width = w * d;
+        bg.height = h * d;
+        c.scale(d, d);
+        for (let i = 0; i < 380; i++) {
+          c.fillStyle = "rgba(255,224,154," + rng() * 0.7 + ")";
+          c.beginPath();
+          c.arc(rng() * w, rng() * h, rng() * 1.45, 0, tau);
+          c.fill();
+        }
+        // Four layers of ink ridges, with pine silhouettes framing the valley.
+        for (let j = 0; j < 4; j++) {
+          c.fillStyle = ["#19363d", "#102c33", "#0a2027", "#041219"][j];
+          c.beginPath();
+          c.moveTo(0, h);
+          for (let x = 0; x <= w + 3; x += 3) {
+            const y =
+              h *
+              (0.8 +
+                j * 0.075 -
+                0.34 * Math.pow(Math.abs(x / w - 0.5) * 2, 1.6) +
+                0.033 * Math.sin(x / 88 + j * 8) +
+                0.012 * Math.cos(x / 31) +
+                rng() * 0.008);
+            c.lineTo(x, y);
+            if (j > 0 && rng() < 0.19) {
+              const s = ((0.01 + rng() * 0.06) * h * j) / 2;
+              c.lineTo(x, y - s);
+              for (let k = 1; k <= 5; k++) {
+                c.lineTo(x + s * k * 0.032, y - s + (k * s) / 5);
+                c.lineTo(x, y - s + (k * s) / 5);
+              }
+              c.lineTo(x, y);
+            }
+          }
+          c.lineTo(w, h);
+          c.fill();
+        }
+        const size = $("orbit").clientWidth * d;
+        $("orbit").width = $("orbit").height = size;
+        ctx.setTransform(size / 500, 0, 0, size / 500, size / 2, size / 2);
+      }
+      window.addEventListener("resize", resize);
+      resize();
+      let state = "ready",
+        day,
+        rng,
+        angle,
+        dir,
+        tick,
+        score,
+        combo,
+        lastHit,
+        high,
+        hash,
+        sparks,
+        trail,
+        echoes,
+        particles,
+        nextEcho,
+        turns,
+        share,
+        noticeUntil;
+      try {
+        high = Number(localStorage.getItem("afterglow.best")) || 0;
+      } catch {
+        high = 0;
+      }
+      const gap = (a, b) =>
+        Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+      function reset() {
+        day = new Date().toISOString().slice(0, 10);
+        $("date").textContent = day.slice(5).replace("-", " / ") + " UTC";
+        hash = Number(day.replaceAll("-", ""));
+        rng = random(hash);
+        angle = -Math.PI / 2;
+        dir = 1;
+        tick = score = combo = turns = noticeUntil = 0;
+        lastHit = -500;
+        nextEcho = 270;
+        sparks = Array.from(
+          { length: 5 },
+          (_, i) => angle + 0.68 + i * 1.1 + rng() * 0.22,
+        );
+        trail = [];
+        echoes = [];
+        particles = [];
+        $("best").textContent = high;
+        $("points").textContent = 0;
+        $("clock").textContent = "30s";
+        $("feedback").textContent = "";
+        $("end").hidden = true;
+        $("manual").hidden = true;
+        $("copy").textContent = "Copy run";
+      }
+      reset();
+      function flash(message) {
+        $("feedback").textContent = message;
+        noticeUntil = tick + 88;
+      }
+      function burst(a, color) {
+        if (reduced) return;
+        for (let i = 0; i < 14; i++)
+          particles.push({ a, color, b: i * 2.4, s: 1 + (i % 4), life: 42 });
+      }
+      function act() {
+        if (state !== "playing") {
+          reset();
+          state = "playing";
+          $("hint").textContent = "Tap or Space to reverse";
+          return;
+        }
+        dir = -dir;
+        turns++;
+        hash = Math.imul(hash ^ tick, 16777619) >>> 0;
+        burst(angle, "#b8fff4");
+        for (const e of echoes) {
+          const d = gap(angle, e.a);
+          if (
+            !e.saved &&
+            tick >= e.live &&
+            d > 0.19 &&
+            d < 0.52 &&
+            gap(angle + dir * 0.01, e.a) > d
+          ) {
+            e.saved = true;
+            score += 5;
+            flash("Close call +5");
+            $("points").textContent = score;
+          }
+        }
+      }
+      $("board").onpointerdown = (e) => {
+        if (e.isPrimary && e.button === 0 && state !== "over") act();
+      };
+      window.onkeydown = (e) => {
+        if (e.code !== "Space" || e.target.matches("textarea")) return;
+        if (state === "over" && e.target.matches("#copy")) return;
+        e.preventDefault();
+        if (!e.repeat) act();
+      };
+      $("retry").onclick = act;
+      function finish(clear) {
+        state = "over";
+        const record = score > high;
+        high = Math.max(score, high);
+        try {
+          localStorage.setItem("afterglow.best", high);
+        } catch {}
+        $("best").textContent = high;
+        $("outcome").textContent = clear
+          ? "Dawn reached"
+          : "Caught in your glow";
+        $("result").textContent = score + " pts";
+        $("stats").textContent =
+          (record ? "New best! · " : "Best " + high + " · ") +
+          (tick / 120).toFixed(1) +
+          "s · " +
+          turns +
+          " turns";
+        const code = ((Math.imul(hash ^ tick, 16777619) ^ score) >>> 0)
+          .toString(36)
+          .toUpperCase()
+          .padStart(7, "0");
+        $("stamp").textContent = day + " · " + code;
+        share = [
+          "✦ Afterglow · " + day + " UTC",
+          score +
+            " pts · " +
+            (tick / 120).toFixed(1) +
+            "s · " +
+            turns +
+            " turns",
+          "Flight " + code + " · Can you beat it?",
+        ].join(String.fromCharCode(10));
+        $("draft").href =
+          "https://x.com/intent/tweet?text=" + encodeURIComponent(share);
+        $("end").hidden = false;
+        $("retry").focus({ preventScroll: true });
+      }
+      $("copy").onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(share);
+          $("copy").textContent = "Copied ✓";
+          $("retry").focus();
+        } catch {
+          const t = $("manual");
+          t.hidden = false;
+          t.value = share;
+          t.select();
+        }
+      };
+      // Fixed 120 Hz steps keep input timestamps, echoes and daily spawns frame-rate independent.
+      function step() {
+        tick++;
+        angle += (dir * (1.37 + tick * 0.00033)) / 120;
+        trail.unshift(angle);
+        trail.length = Math.min(70, trail.length);
+        if (tick === nextEcho) {
+          echoes.push({
+            a: trail[36],
+            live: tick + 105,
+            end: tick + Math.ceil(720 / (1.37 + tick * 0.00033)),
+          });
+          nextEcho += Math.max(145, 285 - Math.floor(tick / 20));
+        }
+        echoes = echoes.filter((e) => tick < e.end);
+        if (echoes.some((e) => tick >= e.live && gap(angle, e.a) < 0.19))
+          return finish(false);
+        for (let i = 0; i < sparks.length; i++) {
+          if (gap(angle, sparks[i]) > 0.083) continue;
+          combo = tick - lastHit < 170 ? Math.min(5, combo + 1) : 1;
+          lastHit = tick;
+          score += 10 * combo;
+          burst(angle, "#ffcd55");
+          flash(
+            "+" + 10 * combo + (combo > 1 ? "  ·  ×" + combo + " combo" : ""),
+          );
+          $("points").textContent = score;
+          let a;
+          do {
+            a = rng() * tau;
+          } while (
+            gap(a, angle) < 0.65 ||
+            sparks.some((s) => gap(s, a) < 0.48)
+          );
+          sparks[i] = a;
+        }
+        for (const p of particles) p.life--;
+        particles = particles.filter((p) => p.life > 0);
+        if (tick === noticeUntil) $("feedback").textContent = "";
+        if (tick % 120 === 0) $("clock").textContent = 30 - tick / 120 + "s";
+        if (tick === 3600) finish(true);
+      }
+      function arc(a, b, r, width, color) {
+        ctx.beginPath();
+        ctx.arc(0, 0, r, a, b);
+        ctx.lineWidth = width;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+      }
+      function at(a, fn) {
+        ctx.save();
+        ctx.rotate(a);
+        ctx.translate(190, 0);
+        fn();
+        ctx.restore();
+      }
+      function dot(x, y, r, color) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, tau);
+        ctx.fill();
+      }
+      function draw(t) {
+        ctx.clearRect(-250, -250, 500, 500);
+        ctx.lineCap = "round";
+        const light = ctx.createRadialGradient(0, 0, 12, 0, 0, 205);
+        light.addColorStop(0, "#ffac3e70");
+        light.addColorStop(1, "#ff872000");
+        dot(0, 0, 205, light);
+        arc(0, tau, 190, 1.5, "#f7cf8355");
+        arc(0, tau, 218, 1, "#b5e4d524");
+        for (let i = 0; i < 60; i++)
+          at((i * tau) / 60, () => {
+            ctx.fillStyle = "#f7dc9090";
+            ctx.fillRect(23, 0, i % 5 ? 3 : 9, 1);
+          });
+        for (const e of echoes) {
+          const hot = tick >= e.live;
+          ctx.save();
+          ctx.shadowColor = "#ff3725";
+          ctx.shadowBlur = 16;
+          if (!hot) ctx.setLineDash([4, 7]);
+          arc(
+            e.a - 0.15,
+            e.a + 0.15,
+            190,
+            hot ? 13 : 6,
+            hot ? "#fc5346" : "#ffab94",
+          );
+          ctx.setLineDash([]);
+          if (hot) arc(e.a - 0.15, e.a + 0.15, 190, 3, "#ffc1a1");
+          else
+            arc(
+              e.a - 0.15,
+              e.a + 0.15 - (0.3 * (e.live - tick)) / 105,
+              204,
+              3,
+              "#ff8972",
+            );
+          ctx.restore();
+        }
+        for (const a of sparks)
+          at(a, () => {
+            ctx.shadowBlur = 18;
+            ctx.shadowColor = "#ffaf04";
+            ctx.fillStyle = "#ffd364";
+            ctx.scale(1 + 0.1 * Math.sin(t * 4 + a), 1);
+            ctx.fill(
+              new Path2D(
+                "M0 -14 Q2 -2 11 0 Q2 2 0 14 Q-2 2 -11 0 Q-2 -2 0 -14",
+              ),
+            );
+            dot(0, 0, 3, "#fffce2");
+          });
+        trail.forEach((a, i) =>
+          at(a, () =>
+            dot(
+              0,
+              0,
+              4 - i / 18,
+              "rgba(114,255,227," + 0.45 * (1 - i / 70) + ")",
+            ),
+          ),
+        );
+        for (const p of particles)
+          at(p.a, () => {
+            const r = (42 - p.life) * p.s * 0.42;
+            dot(r * Math.cos(p.b), r * Math.sin(p.b), p.life / 16, p.color);
+          });
+        at(angle, () => {
+          ctx.scale(1, dir);
+          ctx.shadowBlur = 20;
+          ctx.shadowColor = "#63ffdf";
+          for (const side of [-1, 1]) {
+            ctx.beginPath();
+            ctx.ellipse(
+              10 * side,
+              -4,
+              5,
+              11,
+              side * (0.8 + 0.25 * Math.sin(t * 28)),
+              0,
+              tau,
+            );
+            ctx.fillStyle = "#bdfff3cc";
+            ctx.fill();
+          }
+          dot(0, 6, 6, "#073034");
+          dot(0, -2, 8, "#83ffe9");
+          dot(0, -2, 5, "white");
+          ctx.fillStyle = "#c3fff4";
+          ctx.fill(new Path2D("M-5 19 L0 26 L5 19 Z"));
+        });
+      }
+      let prev = performance.now(),
+        acc = 0;
+      document.onvisibilitychange = () => {
+        prev = performance.now();
+        acc = 0;
+      };
+      function frame(now) {
+        acc += Math.min(100, now - prev) * 0.12;
+        prev = now;
+        while (acc >= 1) {
+          if (state === "playing") step();
+          acc--;
+        }
+        draw(reduced ? 0 : now / 1000);
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
