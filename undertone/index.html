@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width, initial-scale=1"
   /><meta name="theme-color" content="#06151f" /><title>
-    Undertone · Five drops</title
+    Undertone · Ocean of light</title
   ><link rel="stylesheet" href="style.css" />
   <header>
     <h1>
@@ -27,7 +27,7 @@
   <main>
     <section class="stats">
       <div class="mode">
-        <button id="daily">Daily</button><button id="free">Free play</button>
+        <button id="home">‹ Menu</button><span id="modeName">Daily</span>
       </div>
       <small id="date"></small>
       <div class="score">
@@ -61,15 +61,45 @@
         Tap a cluster to drop. Each creature you light sends out another ripple.
       </p>
       <div id="guide"></div>
+      <p id="mission"></p>
       <button id="restart">↻ &nbsp; Restart</button>
     </section>
   </main>
   <footer>
     <span id="keys"
-      >Arrows to aim &nbsp; / &nbsp; Space to drop &nbsp; / &nbsp; R to
-      retry</span
+      >Arrows to aim &nbsp; / &nbsp; Space to drop &nbsp; / &nbsp; R to retry
+      outside Daily</span
     ><span>New daily reef at 00:00 UTC</span>
   </footer>
+  <dialog id="menu" aria-label="Choose a dive">
+    <div id="landing">
+      <small>Bioluminescent waters</small>
+      <h2>Undertone</h2>
+      <p>Five drops. Follow the light.</p>
+      <div class="choices">
+        <button id="daily">
+          <canvas width="128" height="128"></canvas><strong>Daily</strong
+          ><span id="today"></span>
+        </button>
+        <button id="expedition">
+          <canvas width="128" height="128"></canvas><strong>Expedition</strong
+          ><span id="route"></span>
+        </button>
+        <button id="free">
+          <canvas width="128" height="128"></canvas><strong>Free play</strong
+          ><span>Random reefs · Unlimited dives</span>
+        </button>
+      </div>
+      <p id="notice" role="status"></p>
+      <small>Progress saved in this browser</small>
+    </div>
+    <div id="map" hidden>
+      <button id="back">‹ Modes</button>
+      <h2>Expedition</h2>
+      <p>Beat each target to descend. Replay any unlocked reef.</p>
+      <div id="stages"></div>
+    </div>
+  </dialog>
   <dialog id="book">
     <button class="close" aria-label="Close">×</button
     ><small>Field journal</small>
@@ -92,7 +122,9 @@
       aria-label="Your drop pattern"
     ></canvas>
     <p id="details"></p>
-    <button id="again">Dive again</button><button id="copy">Copy result</button
+    <p id="outcome"></p>
+    <button id="again">Dive again</button><button id="modes">Modes</button
+    ><button id="copy">Copy result</button
     ><a target="_blank" rel="noopener noreferrer" id="share">Share on X ↗</a
     ><textarea
       readonly

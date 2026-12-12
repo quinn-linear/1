@@ -11,7 +11,14 @@ export const bonusDepth = 8,
 export const duration = 60 * 25,
   radius = 91,
   size = 600;
-export function reef(seed) {
+export const habitats = [
+  { name: "Sunlit Shoal", goal: 1000 },
+  { name: "Kelp Cathedral", goal: 2400 },
+  { name: "Lantern Strait", goal: 4200 },
+  { name: "Coral Labyrinth", goal: 7000 },
+  { name: "Midnight Trench", goal: 11000 },
+];
+export function reef(seed, level = 0) {
   const rand = random(seed),
     animals = [],
     waves = [],
@@ -26,9 +33,12 @@ export function reef(seed) {
       speed: 0.013 + rand() * 0.017,
       type: rand() < 0.1 ? 2 : i % 3 === 0 ? 1 : 0,
     };
+    // Interleave new species across the reef without changing Daily's random sequence.
+    if (level && i % 3 === 1) a.type = 3 + (Math.floor(i / 3) % level);
     animals.push(a);
   }
   const game = {
+    level,
     animals,
     waves,
     hits,
@@ -50,6 +60,12 @@ export function reef(seed) {
   function move() {
     for (const a of animals) {
       const angle = game.t * a.speed + a.phase;
+      if (a.type === 3 || a.type === 5) {
+        a.px = a.x;
+        a.py = a.y;
+        a.bright = Math.cos(angle) > 0.68;
+        continue;
+      }
       a.px = Math.max(14, Math.min(586, a.x + 30 * Math.sin(angle)));
       a.py = Math.max(14, Math.min(586, a.y + 25 * Math.cos(angle * 0.77)));
       a.bright = Math.cos(angle) > 0.68;
@@ -84,9 +100,12 @@ export function reef(seed) {
           continue;
         const { px: x, py: y, type, bright } = a,
           depth = w.depth;
-        a.until = game.t + 240;
+        a.until = game.t + (type === 3 ? 90 : 240);
         const points =
-          10 * Math.min(10, depth) * (bright ? 2 : 1) * (type === 2 ? 2 : 1);
+          10 *
+          Math.min(10, depth) *
+          (bright ? 2 : 1) *
+          (type === 4 ? 3 : type === 2 ? 2 : 1);
         game.score += points;
         game.depth = Math.max(depth, game.depth);
         if (depth >= bonusDepth && game.t < duration) game.bonus = true;
@@ -106,7 +125,10 @@ export function reef(seed) {
           x,
           y,
           depth + 1,
-          [56, 70, 98][type] + (bright ? 21 : 0) + (surge ? 16 : 0),
+          [56, 70, 98, 74, 62, 110, 78][type] +
+            (bright ? 21 : 0) +
+            (surge ? 16 : 0) +
+            (type === 6 ? Math.min(depth * 6, 48) : 0),
           type,
         );
       }

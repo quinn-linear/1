@@ -1,5 +1,13 @@
 import { random, radius } from "./reef.mjs";
-export const colors = ["#58fce1", "#bd9aff", "#ffbc69"];
+export const colors = [
+  "#58fce1",
+  "#bd9aff",
+  "#ffbc69",
+  "#a1ff75",
+  "#ffe88b",
+  "#ff839a",
+  "#72bcff",
+];
 const tau = Math.PI * 2;
 function circle(c, x, y, r, fill, stroke) {
   c.beginPath();
@@ -77,6 +85,58 @@ export function specimen(c, type, phase, bright) {
       c.stroke();
     }
   }
+  if (type === 3) {
+    for (let i = -1; i <= 1; i++) {
+      c.beginPath();
+      c.moveTo(0, 14);
+      c.quadraticCurveTo(
+        i * 18,
+        0,
+        i * 9 + 4 * Math.sin(phase),
+        -15 + 5 * Math.abs(i),
+      );
+      c.quadraticCurveTo(i * 4, 0, 0, 14);
+      c.fill();
+      c.stroke();
+    }
+  }
+  if (type === 4) {
+    c.beginPath();
+    c.ellipse(0, 0, 12, 7, 0, 0, tau);
+    c.moveTo(-10, 0);
+    c.lineTo(-17, -7);
+    c.lineTo(-17, 7);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.beginPath();
+    c.moveTo(6, -5);
+    c.quadraticCurveTo(8, -17, 16, -11);
+    c.stroke();
+    circle(c, 16, -11, 3, "white");
+    circle(c, 7, -1, 1.5, "white");
+  }
+  if (type === 5) {
+    for (let i = -2; i <= 2; i++) {
+      c.beginPath();
+      c.moveTo(0, 14);
+      c.lineTo(i * 4, -2);
+      c.lineTo(i * 7, -13 + Math.abs(i) * 3);
+      c.moveTo(i * 4, -2);
+      c.lineTo(i * 5 + 4, -8);
+      c.stroke();
+      circle(c, i * 7, -13 + Math.abs(i) * 3, 2, color);
+    }
+  }
+  if (type === 6) {
+    for (let i = 0; i < 4; i++) {
+      c.beginPath();
+      c.ellipse(0, 0, 3 + i * 3, 16, 0.12 * Math.sin(phase), 0, tau);
+      c.stroke();
+    }
+    for (let j = -2; j <= 2; j++)
+      circle(c, 6 * Math.sin(phase + j), j * 5, 1.6, "#ffc3ff");
+  }
   circle(c, 0, 0, bright ? 4 : 2, bright ? "white" : color);
   if (bright) {
     c.setLineDash([2, 4]);
@@ -127,17 +187,18 @@ base.setAttribute("aria-hidden", "true");
 document.getElementById("sea").before(base);
 // Cache a short breathing cycle so dense blooms don't require 64 rotated gradients.
 const poses = 32;
-const sprites = Array.from({ length: 6 }, (_, i) =>
-  Array.from({ length: poses }, (_, pose) => {
+const sprites = [];
+function sprite(i) {
+  return (sprites[i] ??= Array.from({ length: poses }, (_, pose) => {
     const tile = document.createElement("canvas");
     tile.width = tile.height = 128;
     const g = tile.getContext("2d");
     g.translate(64, 64);
     g.scale(1.5, 1.5);
-    specimen(g, i % 3, (pose * tau) / poses, i >= 3);
+    specimen(g, i % colors.length, (pose * tau) / poses, i >= colors.length);
     return tile;
-  }),
-);
+  }));
+}
 const motes = Array.from({ length: 46 }, () => [
   rand() * 600,
   rand() * 600,
@@ -149,6 +210,12 @@ const rays = Array.from({ length: 14 }, (_, i) => [
 ]);
 export function paint(c, r, aim, frame) {
   c.clearRect(0, 0, 600, 600);
+  if (r.level) {
+    c.fillStyle = ["", "#28620e42", "#61205342", "#8c234944", "#0a004683"][
+      r.level
+    ];
+    c.fillRect(0, 0, 600, 600);
+  }
   c.fillStyle = "#84fff955";
   for (const [x, y, s] of motes)
     c.fillRect(
@@ -180,7 +247,7 @@ export function paint(c, r, aim, frame) {
     c.globalAlpha =
       a.until > r.t ? 0.13 + 0.6 * Math.max(0, 1 - (a.until - r.t) / 75) : 1;
     c.drawImage(
-      sprites[a.type + (a.bright ? 3 : 0)][pose],
+      sprite(a.type + (a.bright ? colors.length : 0))[pose],
       a.px - 42,
       a.py - 42,
       84,

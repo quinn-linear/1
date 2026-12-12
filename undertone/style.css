@@ -1,3 +1,6 @@
+[hidden] {
+  display: none !important;
+}
 * {
   box-sizing: border-box;
 }
@@ -242,6 +245,141 @@ dialog {
   border-radius: 28px;
   padding: 26px;
 }
+#menu {
+  width: min(880px, 96vw);
+  max-height: 96svh;
+  padding: clamp(18px, 4vw, 52px);
+  text-align: center;
+  background: radial-gradient(ellipse at top, #134653, #041925 75%);
+  border-color: #89e8d64d;
+  box-shadow: 0 25px 100px #0008;
+}
+#menu h2 {
+  font-size: clamp(48px, 9vw, 104px);
+  margin: 8px auto;
+  color: #d4fff4;
+}
+#menu p {
+  margin: 8px 0 18px;
+}
+#menu #notice {
+  font-size: 14px;
+  color: #ffd498;
+  margin: 16px auto 8px;
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.choices button,
+#stages button {
+  border-radius: 22px;
+  background: linear-gradient(155deg, #91fbea12, #087c9209);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 10px;
+  gap: 9px;
+}
+.choices button:not(:disabled):hover,
+#stages button:not(:disabled):hover {
+  background: #4beed21a;
+  border-color: var(--mint);
+}
+.choices strong {
+  font: italic 32px Georgia;
+}
+.choices span,
+#stages span {
+  color: #c2d9e0;
+  font: 14px/1.4 system-ui;
+}
+.choices canvas {
+  width: 92px;
+}
+#menu button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+#menu #map h2 {
+  font-size: 48px;
+}
+#stages {
+  display: grid;
+  gap: 8px;
+}
+#stages button {
+  flex-direction: row;
+  padding: 8px 14px;
+  justify-content: flex-start;
+  text-align: left;
+  font-size: 16px;
+}
+#stages canvas {
+  width: 46px;
+}
+#stages span {
+  margin-left: auto;
+  text-align: right;
+}
+#modeName {
+  padding: 0 12px 0 0;
+  font-size: 13px;
+  color: var(--mint);
+}
+#mission,
+#outcome {
+  color: #ffda86;
+  font-size: 14px;
+}
+#mission:empty,
+#outcome:empty {
+  display: none;
+}
+#result button,
+#result a {
+  padding: 11px 12px;
+  font-size: 13px;
+}
+#modes {
+  margin-right: 5px;
+}
+@media (max-width: 690px), (max-height: 550px) {
+  .choices {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .choices button {
+    display: grid;
+    text-align: left;
+    grid-template-columns: 56px 1fr;
+    gap: 2px 10px;
+    padding: 11px;
+  }
+  .choices canvas {
+    width: 56px;
+    grid-row: 1/3;
+  }
+  .choices strong {
+    font-size: 26px;
+  }
+  .choices span,
+  #stages span {
+    font-size: 12px;
+  }
+  #stages button {
+    font-size: 14px;
+    padding: 5px;
+  }
+  #menu #map h2 {
+    font-size: 36px;
+  }
+  #menu p {
+    font-size: 14px;
+  }
+}
 dialog::backdrop {
   background: #010d18b8;
   backdrop-filter: blur(8px);
@@ -309,6 +447,13 @@ textarea {
   }
   .mode {
     margin-right: 0;
+  }
+  .mode {
+    max-width: 100%;
+  }
+  #modeName {
+    font-size: 11px;
+    padding-right: 6px;
   }
   #date {
     margin: 0;
@@ -434,13 +579,22 @@ body.focused {
   header,
   .info p,
   .info h2,
-  #date,
-  .mode {
+  #date {
     display: none;
   }
   main {
     grid-template-columns: 1fr min(65vw, 96svh) 1fr;
     margin: auto 0;
+  }
+  #modeName {
+    display: none;
+  }
+  .mode button {
+    padding: 6px 8px;
+  }
+  .info #mission {
+    display: block;
+    font-size: 11px;
   }
   .stats {
     gap: 4px;

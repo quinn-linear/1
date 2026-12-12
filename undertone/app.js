@@ -1,5 +1,5 @@
 import { createAudio } from "./audio.js";
-import { reef, duration, bonusDepth, baseDrops } from "./reef.mjs";
+import { reef, duration, bonusDepth, baseDrops, habitats } from "./reef.mjs";
 import { paint, card, specimen } from "./art.js";
 const $ = (id) => document.getElementById(id),
   sea = $("sea"),
@@ -33,20 +33,67 @@ $("expand").onclick = () => {
 let data = { counts: [0, 0, 0], best: {}, runs: 0, muted: false };
 try {
   const saved = JSON.parse(localStorage.getItem("undertone-v1"));
-  if (saved?.counts?.length === 3 && saved.best) data = saved;
+  if (Array.isArray(saved?.counts) && saved.counts.length >= 3 && saved.best)
+    data = saved;
 } catch {}
 function save() {
   try {
+    // Keep unlocks earned in another tab when this tab saves a preference or result.
+    const stored = JSON.parse(localStorage.getItem("undertone-v1"));
+    for (const [id, score] of Object.entries(stored?.best || {}))
+      data.best[id] = Math.max(score, data.best[id] || 0);
     localStorage.setItem("undertone-v1", JSON.stringify(data));
   } catch {
     $("journal").title = "Progress kept for this visit only";
+    $("landing").lastElementChild.textContent =
+      "Storage unavailable · Progress lasts this visit";
   }
 }
-const names = ["Moon jelly", "Veil ray", "Sunstar"],
-  notes = ["Short ripple", "Wide ripple", "Double points · widest"];
+const names = [
+    "Moon jelly",
+    "Veil ray",
+    "Sunstar",
+    "Ribbon kelp",
+    "Lanternfish",
+    "Fan coral",
+    "Comb jelly",
+  ],
+  notes = [
+    "Short ripple",
+    "Wide ripple",
+    "Double points · wide",
+    "Roots · wakes in 1.5s",
+    "Triple points",
+    "Rooted · widest ripple",
+    "Reach grows with depth",
+  ];
+while (data.counts.length < names.length) data.counts.push(0);
+const menu = $("menu");
+let mode = "free",
+  level = 0,
+  won = false;
+const stageKey = (i) => "expedition:" + i;
+function cleared(i) {
+  return data.best[stageKey(i)] >= habitats[i].goal;
+}
+function icon(canvas, type) {
+  const g = canvas.getContext("2d");
+  g.clearRect(0, 0, 128, 128);
+  g.save();
+  g.translate(64, 64);
+  g.scale(2.7, 2.7);
+  specimen(g, type, 0.5, true);
+  g.restore();
+}
 function list(id, detail) {
   $(id).replaceChildren();
   names.forEach((name, i) => {
+    if (
+      !detail &&
+      (mode === "expedition" && level ? ![0, 2, 2 + level].includes(i) : i > 2)
+    )
+      return;
+    if (detail && i > 2 && !data.counts[i]) return;
     const row = document.createElement("div");
     row.className = "species";
     const icon = document.createElement("canvas");
@@ -79,7 +126,7 @@ function list(id, detail) {
   });
 }
 list("guide", false);
-let daily = true,
+let daily = false,
   key,
   seed,
   r,
@@ -149,15 +196,34 @@ function start() {
   audio.reset();
   result.close();
   book.close();
-  key = daily ? day() : "free";
-  seed = daily ? key : String(Math.random());
-  r = reef(seed);
+  menu.close();
+  touchId = null;
+  won = false;
+  key = daily ? day() : mode === "expedition" ? stageKey(level) : "free";
+  seed = mode === "free" ? String(Math.random()) : key;
+  r = reef(seed, mode === "expedition" ? level : 0);
+  list("guide", false);
   active = false;
   aim = { x: 300, y: 300 };
   elapsed = 0;
-  $("daily").setAttribute("aria-pressed", daily);
-  $("free").setAttribute("aria-pressed", !daily);
-  $("date").textContent = daily ? key + " UTC" : "Random reef";
+  $("modeName").textContent = daily
+    ? "Daily"
+    : mode === "free"
+      ? "Free play"
+      : "Dive " + (level + 1);
+  $("date").textContent = daily
+    ? key + " UTC"
+    : mode === "free"
+      ? "Random reef"
+      : habitats[level].name + " · " + fmt(habitats[level].goal) + " pts";
+  $("mission").textContent = daily
+    ? "One attempt. Your first drop commits the dive."
+    : mode === "expedition"
+      ? "Target: " +
+        fmt(habitats[level].goal) +
+        (level ? " · " + names[2 + level] + ": " + notes[2 + level] : "")
+      : "";
+  $("restart").hidden = daily;
   $("best").textContent = fmt(data.best[key] || 0);
   hud();
   hint();
@@ -174,20 +240,111 @@ $("sound").onclick = () => {
   save();
 };
 sound();
-$("daily").onclick = () => {
-  daily = true;
+const dailyKey = (date) => "undertone:daily:" + date;
+function status(date) {
+  try {
+    return localStorage.getItem(dailyKey(date));
+  } catch {
+    return "blocked";
+  }
+}
+function refreshMenu() {
+  const today = day(),
+    entry = status(today);
+  $("daily").disabled = !!entry;
+  if (entry === "blocked")
+    $("landing").lastElementChild.textContent =
+      "Storage unavailable · Progress lasts this visit";
+  $("today").textContent =
+    entry === "blocked"
+      ? "Enable local storage to play"
+      : entry
+        ? (entry === "started"
+            ? "Attempt used"
+            : "Score " + fmt(Number(entry))) + " · Resets 00:00 UTC"
+        : "One attempt · Resets 00:00 UTC";
+  $("route").textContent =
+    habitats.filter((_, i) => cleared(i)).length +
+    " / " +
+    habitats.length +
+    " reefs cleared · Discover new life";
+}
+function home(message = "") {
+  if (document.body.classList.contains("focused")) $("expand").click();
+  active = false;
+  touchId = null;
+  audio.reset();
+  result.close();
+  book.close();
+  $("notice").textContent = message;
+  refreshMenu();
+  $("landing").hidden = false;
+  $("map").hidden = true;
+  if (!menu.open) menu.showModal();
+}
+function choose(next, i = 0) {
+  mode = next;
+  daily = mode === "daily";
+  level = i;
   start();
   sea.focus({ preventScroll: true });
+}
+function map() {
+  home();
+  $("landing").hidden = true;
+  $("map").hidden = false;
+  $("stages").replaceChildren();
+  habitats.forEach((h, i) => {
+    const btn = document.createElement("button"),
+      tile = document.createElement("canvas"),
+      desc = document.createElement("span");
+    tile.width = tile.height = 128;
+    icon(tile, i ? i + 2 : 0);
+    btn.disabled = i > 0 && !cleared(i - 1);
+    btn.id = "dive" + i;
+    desc.textContent = btn.disabled
+      ? "Locked"
+      : (cleared(i) ? "✓ " : "") +
+        fmt(data.best[stageKey(i)] || 0) +
+        " / " +
+        fmt(h.goal);
+    btn.append(tile, i + 1 + " · " + h.name, desc);
+    btn.onclick = () => choose("expedition", i);
+    $("stages").append(btn);
+  });
+}
+for (const [i, id] of ["daily", "expedition", "free"].entries())
+  icon($(id).querySelector("canvas"), [2, 3, 1][i]);
+menu.oncancel = (e) => {
+  e.preventDefault();
+  if (!$("map").hidden) home();
 };
-$("free").onclick = () => {
-  daily = false;
-  start();
-  sea.focus({ preventScroll: true });
+$("home").onclick = () => {
+  if (
+    active &&
+    daily &&
+    !confirm("Leave Daily? This uses today’s attempt without saving a score.")
+  )
+    return;
+  home();
 };
-$("restart").onclick = $("again").onclick = () => {
-  start();
-  sea.focus({ preventScroll: true });
+$("modes").onclick = $("back").onclick = () => home();
+$("daily").onclick = () => choose("daily");
+$("free").onclick = () => choose("free");
+$("expedition").onclick = map;
+$("restart").onclick = () => {
+  if (!daily) choose(mode, level);
 };
+$("again").onclick = () => {
+  if (daily) home();
+  else if (mode === "expedition" && won) {
+    if (level + 1 === habitats.length) map();
+    else choose(mode, level + 1);
+  } else choose(mode, level);
+};
+setInterval(() => {
+  if (menu.open) refreshMenu();
+}, 1000);
 $("journal").onclick = () => {
   const n = data.counts.reduce((a, b) => a + b, 0),
     goals = [0, 25, 100, 300, 1000];
@@ -215,6 +372,32 @@ book.onclose = () => (last = performance.now());
 function finish() {
   active = false;
   audio.finish();
+  if (daily) {
+    try {
+      localStorage.setItem(dailyKey(key), String(r.score));
+    } catch {
+      /* The first-drop mark still prevents another attempt. */
+    }
+  }
+  won = mode === "expedition" && r.score >= habitats[level].goal;
+  const next = habitats[level + 1];
+  $("again").textContent = daily
+    ? "Back to modes"
+    : won
+      ? next
+        ? "Next reef →"
+        : "Expedition map"
+      : "Dive again";
+  $("modes").hidden = daily;
+  $("outcome").textContent = daily
+    ? "Next Daily at 00:00 UTC"
+    : mode === "free"
+      ? ""
+      : won
+        ? next
+          ? "Reef cleared · " + names[level + 3] + " awaits"
+          : "Expedition complete!"
+        : fmt(habitats[level].goal - r.score) + " points short · Try again";
   const best = data.best[key] || 0;
   data.best[key] = Math.max(best, r.score);
   data.runs++;
@@ -222,8 +405,11 @@ function finish() {
   save();
   $("best").textContent = fmt(data.best[key]);
   $("label").textContent =
-    (daily ? key : "Free play") +
-    (r.score > best ? " · New best" : " · Dive complete");
+    (daily
+      ? "Daily · " + key
+      : mode === "expedition"
+        ? habitats[level].name
+        : "Free play") + (r.score > best ? " · New best" : " · Dive complete");
   $("total").textContent = fmt(r.score);
   card($("print").getContext("2d"), r);
   const details =
@@ -238,7 +424,11 @@ function finish() {
     .join(" ");
   shareText =
     "Undertone · " +
-    (daily ? key + " UTC" : "Free play") +
+    (daily
+      ? "Daily · " + key + " UTC"
+      : mode === "expedition"
+        ? "Expedition · " + habitats[level].name
+        : "Free play") +
     "\n" +
     fmt(r.score) +
     " points · " +
@@ -255,7 +445,7 @@ function finish() {
 }
 result.oncancel = (e) => {
   e.preventDefault();
-  start();
+  home();
 };
 $("copy").onclick = async () => {
   try {
@@ -268,12 +458,40 @@ $("copy").onclick = async () => {
     field.select();
   }
 };
-function fire() {
+let claiming = false;
+async function fire() {
+  if (menu.open || result.open || book.open || claiming || !r.canDrop) return;
   audio.unlock();
-  if (!active && daily && key !== day()) {
-    const p = aim;
-    start();
-    aim = p;
+  if (!active && daily) {
+    if (key !== day())
+      return home("A new Daily is ready. Select Daily to see the new reef.");
+    const round = r,
+      spot = aim;
+    const claim = () => {
+      if (round !== r || menu.open || day() !== key) return false;
+      if (status(key)) return false;
+      localStorage.setItem(dailyKey(key), "started");
+      return true;
+    };
+    claiming = true;
+    let allowed = false;
+    try {
+      allowed = navigator.locks
+        ? await navigator.locks.request(dailyKey(key), claim)
+        : claim();
+    } catch {
+      if (round === r)
+        home("Daily needs browser storage. Free play is still available.");
+      return;
+    } finally {
+      claiming = false;
+    }
+    if (round !== r || menu.open) return;
+    if (!allowed)
+      return home(
+        "Daily is unavailable. Check today’s entry or try Expedition.",
+      );
+    aim = spot;
   }
   if (!r.drop(aim.x, aim.y)) return;
   if (!active) last = performance.now();
@@ -312,8 +530,8 @@ sea.onpointerdown = (e) => {
   }
 };
 window.onkeydown = (e) => {
-  if (book.open || e.altKey || e.metaKey || e.ctrlKey) return;
-  if (e.key.toLowerCase() === "r" && !e.repeat) {
+  if (menu.open || book.open || e.altKey || e.metaKey || e.ctrlKey) return;
+  if (!daily && e.key.toLowerCase() === "r" && !e.repeat) {
     start();
     sea.focus();
     return;
@@ -346,7 +564,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 let dirty = true;
 function tick(now) {
   requestAnimationFrame(tick);
-  if (document.hidden || book.open || result.open) return;
+  if (document.hidden || menu.open || book.open || result.open) return;
   if (!active) {
     if (!calm.matches || dirty) {
       paint(ctx, r, aim, calm.matches ? 0 : now * 0.025);
@@ -386,4 +604,5 @@ function tick(now) {
 }
 start();
 resize();
+home();
 requestAnimationFrame(tick);

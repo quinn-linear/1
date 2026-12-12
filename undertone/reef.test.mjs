@@ -1,6 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { reef, duration } from "./reef.mjs";
+import { reef, duration, habitats } from "./reef.mjs";
+test("each habitat introduces a species and can be cleared within the clock", () => {
+  for (const [i, h] of habitats.entries()) {
+    const r = reef("expedition:" + i, i);
+    assert.deepEqual(
+      [...new Set(r.animals.map((a) => a.type))].sort(),
+      Array.from({ length: i + 3 }, (_, j) => j),
+    );
+    for (let t = 0; t < duration + 301 && !r.done; t++) {
+      if (t % 250 === 0) r.drop(300, 300);
+      r.step();
+    }
+    assert.ok(r.done && r.score >= h.goal, h.name);
+  }
+  assert.ok(reef("2026-12-12").animals.every((a) => a.type < 3));
+});
 function play(seed, delay = 0) {
   const r = reef(seed);
   for (let t = 0; t < duration + 600 && !r.done; t++) {
