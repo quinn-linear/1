@@ -14,6 +14,10 @@ import { createSfx, type Sfx } from "./sfx";
 const KEY = "sling:v1";
 const RESULT_DELAY_MS = 700;
 const GUIDED_RUNS = 4;
+/** Holding Shift (or the Slow button) runs the game at this speed... */
+const SLOW_FACTOR = 0.35;
+/** ...for this many real seconds per run, then it's spent. */
+const SLOW_BUDGET = 5;
 
 const saved = {
   get(k: string): string | null {
@@ -86,6 +90,8 @@ interface Ui {
   deeper: boolean;
   /** Sector the next run starts from. */
   startFrom: number;
+  /** This run's slow time is used up. */
+  slowSpent: boolean;
 }
 
 interface Api {
@@ -261,6 +267,7 @@ export default function SlingGame() {
     charted: [],
     deeper: false,
     startFrom: parseDayRecord(saved.get(`day:${today.key}`)).reached,
+    slowSpent: false,
   }));
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -273,6 +280,9 @@ export default function SlingGame() {
   const haptics = useRef<Haptics | null>(null);
   const feel = (name: HapticName) => haptics.current?.play(name);
   const postcard = useRef<File | null>(null);
+  const slowRef = useRef<(on: boolean) => void>(() => {});
+  const slowButtonRef = useRef<HTMLButtonElement>(null);
+  const meterRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     const wrap = wrapRef.current!;
@@ -302,6 +312,17 @@ export default function SlingGame() {
     let resultAt = 0;
     let runs = Number(saved.get("runs")) || 0;
     let pending: Partial<Ui> | null = null;
+    // Time dilation: held by Shift or the Slow button, drawn from a per-run budget of real seconds.
+    let slowHeld = false;
+    let slowing = false;
+    let slowLeft = SLOW_BUDGET;
+    let slowK = 0;
+    const showMeter = () => {
+      if (meterRef.current) meterRef.current.style.transform = `scaleX(${slowLeft / SLOW_BUDGET})`;
+    };
+    slowRef.current = (on) => {
+      slowHeld = on;
+    };
     let progress = parseProgress(saved.get("progress"));
     let runCharted: BodyKind[] = [];
     const banners: Banner[] = [];
@@ -349,6 +370,8 @@ export default function SlingGame() {
       fx.warp = 0;
       snapCam = true;
       mode = "play";
+      slowLeft = SLOW_BUDGET;
+      showMeter();
       pending = null;
       runCharted = [];
       banners.length = 0;
@@ -374,6 +397,7 @@ export default function SlingGame() {
         banner: null,
         charted: [],
         deeper: false,
+        slowSpent: false,
       }));
     };
 
@@ -494,8 +518,23 @@ export default function SlingGame() {
       // Slow frames still advance in fixed steps, so the course plays the same at any frame rate.
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
+      // Slowing only stretches the clock the fixed steps run on, so the course still plays the same.
+      const slowNow = slowHeld && slowLeft > 0 && mode === "play" && (game.phase === "orbit" || game.phase === "flight");
+      if (slowNow !== slowing) {
+        slowing = slowNow;
+        audio.dilate(slowing);
+        if (slowing) buzz.play("tap");
+        if (slowButtonRef.current) slowButtonRef.current.dataset.on = slowing ? "1" : "";
+      }
+      if (slowing) {
+        slowLeft = Math.max(0, slowLeft - dt);
+        showMeter();
+        if (slowLeft === 0) setUi((u) => ({ ...u, slowSpent: true }));
+      }
+      slowK += ((slowing ? 1 : 0) - slowK) * (1 - Math.exp(-dt * 10));
+      const simDt = slowing ? dt * SLOW_FACTOR : dt;
       if (game.phase !== "dead") {
-        acc += dt;
+        acc += simDt;
         while (acc >= STEP) {
           step(game, STEP);
           acc -= STEP;
@@ -522,13 +561,13 @@ export default function SlingGame() {
           setUi((u) => (u.banner ? { ...u, banner: null } : u));
         }
       }
-      updateFx(fx, dt);
+      updateFx(fx, simDt);
       const target = cameraTarget(game, view);
       if (snapCam) {
         view.camY = target;
         snapCam = false;
       } else view.camY += (target - view.camY) * (1 - Math.exp(-dt * 4.5));
-      drawScene(ctx, { game, view, fx, now, font, hand, guide: runs < GUIDED_RUNS && game.hops < 2, reduced });
+      drawScene(ctx, { game, view, fx, now, font, hand, guide: runs < GUIDED_RUNS && game.hops < 2, reduced, slow: slowK });
       if (pending && game.phase === "dead" && mode !== "result" && now - deadAt > RESULT_DELAY_MS) {
         mode = "result";
         resultAt = now;
@@ -541,6 +580,10 @@ export default function SlingGame() {
     raf = requestAnimationFrame(frame);
 
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Shift") {
+        slowHeld = true;
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const onControl = (e.target as HTMLElement | null)?.closest?.("button, a, input, textarea");
       const k = e.key;
@@ -558,11 +601,21 @@ export default function SlingGame() {
         shareRef.current();
       }
     };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === "Shift") slowHeld = false;
+    };
+    const letGo = () => {
+      slowHeld = false;
+    };
     window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", letGo);
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", letGo);
       api.current = null;
     };
   }, [course, today.key]);
@@ -792,6 +845,30 @@ export default function SlingGame() {
             </div>
           )}
 
+          {ui.screen === "play" && (
+            <button
+              ref={slowButtonRef}
+              data-ui
+              type="button"
+              disabled={ui.slowSpent}
+              aria-label="Hold to slow time"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.currentTarget.setPointerCapture(e.pointerId);
+                slowRef.current(true);
+              }}
+              onPointerUp={() => slowRef.current(false)}
+              onPointerCancel={() => slowRef.current(false)}
+              onLostPointerCapture={() => slowRef.current(false)}
+              onContextMenu={(e) => e.preventDefault()}
+              className="absolute bottom-[max(22px,env(safe-area-inset-bottom))] right-4 z-10 flex touch-none items-center gap-1.5 overflow-hidden rounded-full border border-[#26272b] bg-[rgba(242,242,240,0.85)] px-3 py-1.5 text-[12px] font-semibold data-[on=1]:bg-[#26272b] data-[on=1]:text-[#f2f2f0] disabled:opacity-40"
+            >
+              <span ref={meterRef} aria-hidden className="absolute inset-x-0 bottom-0 h-[3px] origin-left bg-current" />
+              <span className="relative">{ui.slowSpent ? "Time spent" : "Slow time"}</span>
+              <span className="relative hidden rounded-[3px] border border-current px-1 text-[10px] font-medium leading-[1.4] [@media(pointer:fine)]:inline">Shift</span>
+            </button>
+          )}
+
           {ui.screen === "result" && run && (
             <div className="absolute inset-0 flex items-center justify-center px-6" style={{ background: "rgba(242,242,240,0.6)" }}>
               <div data-ui role="dialog" aria-modal="false" aria-labelledby="sling-result" className="relative w-full max-w-[320px] border p-5" style={{ background: INK.paper, borderColor: INK.pencil }}>
@@ -941,6 +1018,9 @@ export default function SlingGame() {
                 <Keycap>H</Keycap> vibration
               </li>
             )}
+            <li>
+              <Keycap>Shift</Keycap> hold to slow time
+            </li>
           </ul>
         </aside>
       </div>

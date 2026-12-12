@@ -595,6 +595,8 @@ export interface DrawOptions {
   hand: string;
   guide: boolean;
   reduced: boolean;
+  /** 0 to 1 while time is slowed. */
+  slow?: number;
 }
 
 export function drawScene(ctx: CanvasRenderingContext2D, o: DrawOptions) {
@@ -844,6 +846,16 @@ export function drawScene(ctx: CanvasRenderingContext2D, o: DrawOptions) {
   }
   ctx.restore();
   if (fx.warp > 0 && !o.reduced) drawWarpStreaks(ctx, v, fx.warp, now);
+  // Slowed time: the edges of the page darken, like looking down a lens.
+  const slow = o.slow ?? 0;
+  if (slow > 0.01) {
+    const vg = ctx.createRadialGradient(v.w / 2, v.h / 2, Math.min(v.w, v.h) * 0.3, v.w / 2, v.h / 2, Math.max(v.w, v.h) * 0.75);
+    vg.addColorStop(0, "rgba(38,39,43,0)");
+    vg.addColorStop(1, `rgba(38,39,43,${0.18 * slow})`);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, v.w, v.h);
+  }
 }
 
 /** Camera top for the current state: the planet sits in the lower third, flights stay in view. */

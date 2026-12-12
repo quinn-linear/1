@@ -62,6 +62,8 @@ export interface Sfx {
   arrive(): void;
   /** A body charted in the atlas for the first time. */
   chart(): void;
+  /** Time slows (true) or speeds back up (false): the music sags like a tape slowing down. */
+  dilate(on: boolean): void;
 }
 
 interface Bed {
@@ -420,6 +422,16 @@ export function createSfx(initiallyMuted: boolean): Sfx {
         bell(k.root * 2 * semi(degree(k, s)), { gain: 0.045, dur: 1.4, ratio: 2, index: 1, delay: 0.08 * i, pan: (i - 2) * 0.2, verb: 0.6, echo: 0.25 });
       });
       sweep(0.7, 0.05, "highpass", 300, 7000, 0.7, 0, { verb: 0.5 });
+    },
+    dilate(on) {
+      if (on) tone(440, 0.4, "sine", 0.05, 130, 0, { verb: 0.4 });
+      else tone(130, 0.25, "sine", 0.04, 440);
+      if (!ctx || !bed) return;
+      const t = ctx.currentTime;
+      bed.voices.forEach((o, i) => o.detune.setTargetAtTime((i % 2 ? 7 : -6) + (on ? -300 : 0), t, on ? 0.12 : 0.25));
+      const p = bed.filter.frequency;
+      p.cancelScheduledValues(t);
+      p.setTargetAtTime(on ? key().cutoff * 0.4 : key().cutoff, t, on ? 0.08 : 0.3);
     },
     chart() {
       const k = key();
