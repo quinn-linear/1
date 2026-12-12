@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { reef, duration } from "./reef.mjs";
+function play(seed, delay = 0) {
+  const r = reef(seed);
+  for (let t = 0; t < duration + 600 && !r.done; t++) {
+    if (t % 180 === delay) r.drop(300, 300);
+    r.step();
+  }
+  return r;
+}
+test("same inputs replay; date and timing matter", () => {
+  const a = play("2026-12-12");
+  assert.deepEqual(a.hits, play("2026-12-12").hits);
+  assert.notDeepEqual(a.animals, play("2026-12-13").animals);
+  assert.notEqual(a.score, play("2026-12-12", 60).score);
+  assert.equal(a.drops.length, 5);
+  assert.ok(a.done);
+  assert.ok(a.depth > 1);
+  assert.equal(a.drop(1, 2), false);
+});
+test("final drop resolves beyond the deadline", () => {
+  const r = reef("night");
+  while (r.t < duration - 1) r.step();
+  r.drop(r.animals[0].px, r.animals[0].py);
+  r.step();
+  assert.equal(r.drop(0, 0), false);
+  while (!r.done && r.t < duration + 600) r.step();
+  assert.ok(r.done && r.score > 0);
+});

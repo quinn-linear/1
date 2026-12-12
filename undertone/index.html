@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><meta name="theme-color" content="#06151f" /><title>
+    Undertone · Five drops</title
+  ><link rel="stylesheet" href="style.css" />
+  <header>
+    <h1>
+      <svg
+        viewBox="0 0 48 40"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="3"
+        stroke-linecap="round"
+      >
+        <path
+          d="M3 15Q10 2 24 13T45 11M3 23Q10 10 24 21T45 19M3 31Q10 18 24 29T45 27"
+        /></svg
+      >Undertone
+    </h1>
+    <nav>
+      <button id="sound">Sound on</button><button id="journal">Journal</button>
+    </nav>
+  </header>
+  <main>
+    <section class="stats">
+      <div class="mode">
+        <button id="daily">Daily</button><button id="free">Free play</button>
+      </div>
+      <small id="date"></small>
+      <div class="score">
+        <small>Score</small><strong id="points">0</strong>
+      </div>
+      <div><small>Best</small><b id="best"></b></div>
+      <div>
+        <small>Drops</small>
+        <div id="pearls"></div>
+      </div>
+      <div><small>Time</small><b id="time">0:25</b></div>
+    </section>
+    <div class="tank">
+      <canvas
+        id="sea"
+        width="1200"
+        height="1200"
+        tabindex="0"
+        aria-label="Reef. Move with arrows and press Space to drop, or tap the water."
+      ></canvas>
+      <div id="bar"></div>
+    </div>
+    <section class="info">
+      <small id="phase">01 / 05</small>
+      <h2 id="headline">Start a ripple.</h2>
+      <p id="tip">
+        Tap a cluster to drop. Each creature you light sends out another ripple.
+      </p>
+      <div id="guide"></div>
+      <button id="restart">↻ &nbsp; Restart</button>
+    </section>
+  </main>
+  <footer>
+    <span id="keys"
+      >Arrows to aim &nbsp; / &nbsp; Space to drop &nbsp; / &nbsp; R to
+      retry</span
+    ><span>New daily reef at 00:00 UTC</span>
+  </footer>
+  <dialog id="book">
+    <button class="close" aria-label="Close">×</button
+    ><small>Field journal</small>
+    <h2 id="level"></h2>
+    <p id="progress"></p>
+    <div id="entries"></div>
+    <p>
+      Bright creatures double points and reach farther. Each link adds 10 base
+      points, up to 100. Creatures rest for four seconds after lighting up.
+    </p>
+  </dialog>
+  <dialog id="result">
+    <small id="label"></small>
+    <h2 id="total"></h2>
+    <canvas
+      id="print"
+      width="640"
+      height="240"
+      aria-label="Your five drop pattern"
+    ></canvas>
+    <p id="details"></p>
+    <button id="again">Dive again</button><button id="copy">Copy result</button
+    ><a target="_blank" rel="noopener noreferrer" id="share">Share on X ↗</a
+    ><textarea
+      readonly
+      hidden
+      id="fallback"
+      aria-label="Select result to copy"
+    ></textarea>
+  </dialog>
+  <script type="module" src="app.js"></script>
+</html>

@@ -1,0 +1,95 @@
+export function random(seed) {
+  let n = 2166136261;
+  for (const c of seed) n = Math.imul(n ^ c.charCodeAt(0), 16777619);
+  return () => {
+    n = (Math.imul(1664525, n) + 1013904223) >>> 0;
+    return n / 4294967296;
+  };
+}
+export const duration = 60 * 25,
+  radius = 72,
+  size = 600;
+export function reef(seed) {
+  const rand = random(seed),
+    animals = [],
+    waves = [],
+    hits = [],
+    drops = [];
+  // Stratify the shoal so no daily starts with a deserted quadrant.
+  for (let i = 0; i < 64; i++) {
+    const a = {
+      x: 36 + 75 * (i % 8) + 30 * (rand() - 0.5),
+      y: 36 + 75 * Math.floor(i / 8) + 30 * (rand() - 0.5),
+      phase: rand() * 6.28,
+      speed: 0.013 + rand() * 0.017,
+      type: rand() < 0.1 ? 2 : i % 3 === 0 ? 1 : 0,
+    };
+    animals.push(a);
+  }
+  const game = {
+    animals,
+    waves,
+    hits,
+    drops,
+    t: 0,
+    score: 0,
+    depth: 0,
+    done: false,
+    drop,
+    step,
+  };
+  function move() {
+    for (const a of animals) {
+      const angle = game.t * a.speed + a.phase;
+      a.px = Math.max(14, Math.min(586, a.x + 30 * Math.sin(angle)));
+      a.py = Math.max(14, Math.min(586, a.y + 25 * Math.cos(angle * 0.77)));
+      a.bright = Math.cos(angle) > 0.68;
+    }
+  }
+  move();
+  function wave(x, y, depth, reach) {
+    waves.push({ x, y, depth, reach, start: game.t });
+  }
+  function drop(x, y) {
+    if (game.done || drops.length === 5 || game.t >= duration) return false;
+    drops.push({ x, y, t: game.t });
+    wave(x, y, 1, radius);
+    return true;
+  }
+  function step() {
+    if (game.done) return;
+    game.t++;
+    move();
+    for (let i = waves.length - 1; i >= 0; i--) {
+      const w = waves[i],
+        age = game.t - w.start;
+      if (age > 26) {
+        waves.splice(i, 1);
+        continue;
+      }
+      for (const a of animals) {
+        if (
+          a.until > game.t ||
+          Math.hypot(a.px - w.x, a.py - w.y) > w.reach * Math.min(1, age / 20)
+        )
+          continue;
+        const { px: x, py: y, type, bright } = a,
+          depth = w.depth;
+        a.until = game.t + 240;
+        const points =
+          10 * Math.min(10, depth) * (bright ? 2 : 1) * (type === 2 ? 2 : 1);
+        game.score += points;
+        game.depth = Math.max(depth, game.depth);
+        hits.push({ x, y, points, depth, type, t: game.t });
+        wave(x, y, depth + 1, [49, 64, 93][type] + (bright ? 21 : 0));
+      }
+    }
+    // Bound extremely rare regeneration cycles after the last playable tick.
+    if (
+      (drops.length === 5 || game.t >= duration) &&
+      (!waves.length || game.t >= duration + 300)
+    )
+      game.done = true;
+  }
+  return game;
+}
