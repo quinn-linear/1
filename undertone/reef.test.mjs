@@ -19,6 +19,32 @@ test("same inputs replay; date and timing matter", () => {
   assert.ok(a.depth > 1);
   assert.equal(a.drop(1, 2), false);
 });
+test("a final cascade can rescue a dive exactly once", () => {
+  const r = reef("2026-12-12");
+  for (let i = 0; i < 5; i++) assert.ok(r.drop(300, 540));
+  assert.equal(r.canDrop, false);
+  while (r.waves.length && r.t < 500) {
+    r.step();
+    assert.equal(r.bonus, r.depth >= 8);
+  }
+  assert.ok(r.depth > 8);
+  assert.equal(r.remaining, 1);
+  assert.equal(r.done, false);
+  assert.ok(r.drop(300, 300));
+  assert.equal(r.drop(300, 300), false);
+  while (!r.done && r.t < duration + 301) r.step();
+  assert.ok(r.done);
+  assert.equal(r.remaining, 0);
+});
+test("a short chain leaves the normal five-drop limit", () => {
+  const r = reef("short");
+  r.animals.length = 1;
+  for (let i = 0; i < 5; i++) r.drop(r.animals[0].px, r.animals[0].py);
+  for (let i = 0; i < 100; i++) r.step();
+  assert.equal(r.bonus, false);
+  assert.ok(r.done);
+  assert.equal(r.remaining, 0);
+});
 test("final drop resolves beyond the deadline", () => {
   const r = reef("night");
   while (r.t < duration - 1) r.step();

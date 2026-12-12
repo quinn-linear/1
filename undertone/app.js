@@ -1,5 +1,5 @@
 import { createAudio } from "./audio.js";
-import { reef, duration } from "./reef.mjs";
+import { reef, duration, bonusDepth, baseDrops } from "./reef.mjs";
 import { paint, card, specimen } from "./art.js";
 const $ = (id) => document.getElementById(id),
   sea = $("sea"),
@@ -106,12 +106,23 @@ function hud() {
 }
 function hint() {
   const n = r.drops.length;
-  $("pearls").innerHTML = Array.from({ length: 5 }, (_, i) =>
-    i < 5 - n ? '<i class="full"></i>' : "<i></i>",
-  ).join("");
+  $("pearls").setAttribute("aria-label", r.remaining + " drops left");
+  $("pearls").innerHTML =
+    Array.from({ length: baseDrops }, (_, i) =>
+      i < baseDrops - n ? '<i class="full"></i>' : "<i></i>",
+    ).join("") +
+    (r.bonus
+      ? '<i class="bonus ' + (r.remaining ? "full" : "") + '"></i>'
+      : "");
   $("phase").textContent = n
     ? "Chain peak ×" + r.depth
     : "Five drops · 25 seconds";
+  if (n >= baseDrops && r.remaining) {
+    $("headline").textContent = "Bonus drop!";
+    $("tip").textContent = "Use your gold drop before time runs out.";
+    return;
+  }
+  const stage = Math.min(n, baseDrops);
   $("headline").textContent = [
     "Start a ripple.",
     "Watch for light.",
@@ -119,7 +130,7 @@ function hint() {
     "Let them rest.",
     "One last drop.",
     "Surfacing…",
-  ][n];
+  ][stage];
   $("tip").textContent = [
     "Aim at a cluster. Hold and slide on touch, then release. Each glow starts another ripple.",
     "Dotted halos mean twice the points and a longer ripple.",
@@ -127,9 +138,14 @@ function hint() {
     "Dim creatures wake after four seconds. Try a fresh patch.",
     "Wait for a bright halo, then make it count.",
     "Your final ripples are still spreading.",
-  ][n];
+  ][stage];
+  if (!r.bonus && n < baseDrops)
+    $("tip").textContent += " Reach " + bonusDepth + " links for +1 drop.";
+  if (r.bonus && n === baseDrops - 1)
+    $("headline").textContent = "Two drops left.";
 }
 function start() {
+  $("reward").textContent = "";
   audio.reset();
   result.close();
   book.close();
@@ -212,7 +228,7 @@ function finish() {
   card($("print").getContext("2d"), r);
   const details =
     r.hits.length + " blooms · " + r.depth + " links · " + data.runs + " dives";
-  $("details").textContent = details;
+  $("details").textContent = details + (r.bonus ? " · +1 drop earned" : "");
   const pattern = r.drops
     .map(
       (d) =>
@@ -227,7 +243,8 @@ function finish() {
     fmt(r.score) +
     " points · " +
     r.depth +
-    " links\n" +
+    (r.bonus ? " links · +1 drop" : " links") +
+    "\n" +
     pattern +
     "\nCan you beat my dive?";
   $("share").href =
@@ -348,10 +365,15 @@ function tick(now) {
   }
   elapsed += delta * 0.06;
   last = now;
+  const hadBonus = r.bonus;
   let index = r.hits.length;
   while (elapsed >= 1 && !r.done) {
     r.step();
     elapsed--;
+  }
+  if (!hadBonus && r.bonus) {
+    hint();
+    $("reward").textContent = bonusDepth + " links · +1 drop!";
   }
   if (index < r.hits.length) {
     for (const h of r.hits.slice(index).slice(-6))

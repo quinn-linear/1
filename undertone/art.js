@@ -157,7 +157,7 @@ export function paint(c, r, aim, frame) {
       s,
       s,
     );
-  const targeting = aim && r.drops.length < 5;
+  const targeting = aim && r.canDrop;
   if (targeting) {
     c.lineWidth = 1;
     c.beginPath();
@@ -255,13 +255,23 @@ export function paint(c, r, aim, frame) {
 }
 export function card(c, r) {
   c.clearRect(0, 0, 640, 240);
-  for (let i = 0; i < 5; i++) {
+  const slots = r.drops.length + r.remaining,
+    spacing = 640 / slots;
+  for (let i = 0; i < slots; i++) {
     const d = r.drops[i];
-    const x = 64 + 128 * i;
-    circle(c, x, 120, 53, null, "#ffffff20");
+    const x = spacing * (i + 0.5);
+    circle(
+      c,
+      x,
+      120,
+      spacing * 0.41,
+      null,
+      r.bonus && i === slots - 1 ? "#ffcf78" : "#ffffff20",
+    );
     if (!d) continue;
     c.save();
     c.translate(x, 120);
+    c.scale(spacing / 128, spacing / 128);
     c.rotate(d.t * 0.017);
     const n = 5 + Math.floor(d.x / 60),
       length = 29 + d.y / 28;

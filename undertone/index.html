@@ -36,7 +36,7 @@
       <div><small>Best</small><b id="best"></b></div>
       <div>
         <small>Drops</small>
-        <div id="pearls"></div>
+        <div id="pearls" role="img"></div>
       </div>
       <div><small>Time</small><b id="time">0:25</b></div>
     </section>
@@ -49,6 +49,7 @@
         aria-label="Reef. Move with arrows and press Space to drop, or tap the water."
       ></canvas>
       <div id="bar"></div>
+      <output id="reward" aria-live="polite"></output>
       <button id="expand" aria-label="Expand reef" aria-pressed="false">
         ⛶
       </button>
@@ -88,7 +89,7 @@
       id="print"
       width="640"
       height="240"
-      aria-label="Your five drop pattern"
+      aria-label="Your drop pattern"
     ></canvas>
     <p id="details"></p>
     <button id="again">Dive again</button><button id="copy">Copy result</button

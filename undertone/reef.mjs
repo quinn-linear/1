@@ -6,6 +6,8 @@ export function random(seed) {
     return n / 4294967296;
   };
 }
+export const bonusDepth = 8,
+  baseDrops = 5;
 export const duration = 60 * 25,
   radius = 91,
   size = 600;
@@ -34,6 +36,13 @@ export function reef(seed) {
     t: 0,
     score: 0,
     depth: 0,
+    bonus: false,
+    get remaining() {
+      return baseDrops + Number(game.bonus) - drops.length;
+    },
+    get canDrop() {
+      return !game.done && game.remaining > 0 && game.t < duration;
+    },
     done: false,
     drop,
     step,
@@ -51,7 +60,7 @@ export function reef(seed) {
     waves.push({ x, y, depth, reach, type, start: game.t });
   }
   function drop(x, y) {
-    if (game.done || drops.length === 5 || game.t >= duration) return false;
+    if (!game.canDrop) return false;
     drops.push({ x, y, t: game.t });
     wave(x, y, 1, radius);
     return true;
@@ -80,6 +89,7 @@ export function reef(seed) {
           10 * Math.min(10, depth) * (bright ? 2 : 1) * (type === 2 ? 2 : 1);
         game.score += points;
         game.depth = Math.max(depth, game.depth);
+        if (depth >= bonusDepth && game.t < duration) game.bonus = true;
         hits.push({
           x,
           y,
@@ -102,10 +112,7 @@ export function reef(seed) {
       }
     }
     // Bound extremely rare regeneration cycles after the last playable tick.
-    if (
-      (drops.length === 5 || game.t >= duration) &&
-      (!waves.length || game.t >= duration + 300)
-    )
+    if (!game.canDrop && (!waves.length || game.t >= duration + 300))
       game.done = true;
   }
   return game;
