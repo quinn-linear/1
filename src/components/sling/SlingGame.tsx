@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { makeCourse, planetPos } from "@/lib/sling/course";
 import { dayNumber, daySeed, localDayKey } from "@/lib/sling/daily";
 import { parseDayRecord, recordRun, shareText, xIntentUrl, type DayRecord, type RunSummary } from "@/lib/sling/share";
-import { STEP, launch, newGame, step, type DeathCause, type GameState } from "@/lib/sling/sim";
+import { createHaptics, warnStage, type HapticName, type Haptics } from "@/lib/sling/haptics";
+import { STEP, decayProgress, launch, newGame, step, type DeathCause, type GameState } from "@/lib/sling/sim";
 import { INK, PLANET_INKS, burst, cameraTarget, drawScene, floater, grainUrl, newFx, ring, updateFx, type View } from "./draw";
 import { drawPostcard, postcardBlob } from "./postcard";
 import { createSfx, type Sfx } from "./sfx";
@@ -30,13 +31,6 @@ const saved = {
   },
 };
 
-const buzz = (ms: number) => {
-  try {
-    navigator.vibrate?.(ms);
-  } catch {
-    // Not supported.
-  }
-};
 
 const isOver = (g: GameState) => g.phase === "dead";
 
@@ -53,6 +47,8 @@ interface Ui {
   newBest: boolean;
   day: DayRecord;
   muted: boolean;
+  haptics: boolean;
+  hapticsSupported: boolean;
   note: string | null;
   fallbackText: string | null;
 }
@@ -112,6 +108,8 @@ export default function SlingGame() {
     newBest: false,
     day: parseDayRecord(saved.get(`day:${today.key}`)),
     muted: saved.get("muted") === "1",
+    haptics: saved.get("haptics") !== "0",
+    hapticsSupported: typeof navigator !== "undefined" && typeof navigator.vibrate === "function",
     note: null,
     fallbackText: null,
   }));
@@ -122,6 +120,9 @@ export default function SlingGame() {
   const sfx = useRef<Sfx | null>(null);
   const shareRef = useRef<() => void>(() => {});
   const muteRef = useRef<() => void>(() => {});
+  const hapticsRef = useRef<() => void>(() => {});
+  const haptics = useRef<Haptics | null>(null);
+  const feel = (name: HapticName) => haptics.current?.play(name);
   const postcard = useRef<File | null>(null);
 
   useEffect(() => {
@@ -131,6 +132,9 @@ export default function SlingGame() {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     sfx.current ??= createSfx(saved.get("muted") === "1");
     const audio = sfx.current;
+    haptics.current ??= createHaptics(saved.get("haptics") !== "0");
+    const buzz = haptics.current;
+    let warned = 0;
     const view: View = { w: 1, h: 1, dpr: 1, camY: 0 };
     const fx = newFx();
     let font = getComputedStyle(wrap).fontFamily;
@@ -185,6 +189,7 @@ export default function SlingGame() {
       for (const e of game.events) {
         if (e.type === "launch") {
           audio.launch();
+          warned = 0;
           ring(fx, e.x, e.y, 3, 16, INK.blue, 0.3);
           if (mode === "title") {
             mode = "play";
@@ -198,12 +203,13 @@ export default function SlingGame() {
             audio.capture(game.hops, e.bullseye);
             burst(fx, e.x, e.y, reduced ? 6 : 14, [INK.pink, INK.blue, INK.yellow], 120);
             if (e.bullseye) floater(fx, c.x, c.y - p.r - 20, "BULLSEYE", INK.blue);
-            buzz(e.bullseye ? 18 : 8);
+            buzz.play(e.bullseye ? "bullseye" : "capture");
             const hops = game.hops;
             setUi((u) => ({ ...u, hops }));
           }
         } else if (e.type === "star") {
           audio.star();
+          buzz.play("star");
           burst(fx, e.x, e.y, reduced ? 4 : 10, [INK.yellow, INK.pink], 90);
           floater(fx, e.x, e.y - 16, "+\u2605", INK.blue);
           const stars = game.stars;
@@ -213,7 +219,7 @@ export default function SlingGame() {
           burst(fx, e.x, e.y, reduced ? 10 : 34, [INK.pink, INK.blue, INK.yellow], 220);
           ring(fx, e.x, e.y, 6, 70, INK.pink, 0.6);
           fx.shake = 14;
-          buzz(60);
+          buzz.play(e.cause === "crash" ? "crash" : "drift");
           deadAt = performance.now();
           const run: RunSummary = { hops: game.hops, stars: game.stars, bullseyes: game.bullseyes, record: game.record.slice() };
           const r = recordRun(day, run);
@@ -242,6 +248,9 @@ export default function SlingGame() {
           if (game.events.length) handleEvents();
           if (isOver(game)) break;
         }
+        const stage = game.phase === "orbit" ? warnStage(decayProgress(game)) : 0;
+        if (stage > warned) buzz.play(stage === 1 ? "warn1" : "warn2");
+        warned = game.phase === "orbit" ? Math.max(warned, stage) : 0;
         fx.trail.push({ x: game.x, y: game.y });
         if (fx.trail.length > 22) fx.trail.shift();
       } else if (fx.trail.length) fx.trail.shift();
@@ -256,6 +265,7 @@ export default function SlingGame() {
         mode = "result";
         resultAt = now;
         const extra = pending;
+        if (extra.newBest) buzz.play("newBest");
         setUi((u) => ({ ...u, ...extra, screen: "result", note: null, fallbackText: null }));
       }
       raf = requestAnimationFrame(frame);
@@ -274,6 +284,8 @@ export default function SlingGame() {
         if (!e.repeat) restart();
       } else if (k === "m" || k === "M") {
         muteRef.current();
+      } else if (k === "h" || k === "H") {
+        hapticsRef.current();
       } else if ((k === "s" || k === "S") && mode === "result") {
         shareRef.current();
       }
@@ -347,9 +359,21 @@ export default function SlingGame() {
     setUi((u) => ({ ...u, muted: next }));
   };
 
+  const toggleHaptics = () => {
+    const h = haptics.current;
+    const next = !(h?.enabled ?? ui.haptics);
+    if (h) {
+      h.enabled = next;
+      if (next) h.play("tap");
+    }
+    saved.set("haptics", next ? "1" : "0");
+    setUi((u) => ({ ...u, haptics: next }));
+  };
+
   useEffect(() => {
     shareRef.current = share;
     muteRef.current = toggleMute;
+    hapticsRef.current = toggleHaptics;
   });
 
   const bestKey = ui.screen === "result" && best ? `${best.hops}/${best.stars}/${best.bullseyes}/${best.record.join()}` : "";
@@ -403,6 +427,8 @@ export default function SlingGame() {
             if (e.pointerType === "mouse" && e.button !== 0) return;
             if ((e.target as HTMLElement).closest("[data-ui]")) return;
             e.preventDefault();
+            // Felt straight away, in the tap itself, whatever the tap does next.
+            feel("tap");
             api.current?.act();
           }}
           onContextMenu={(e) => e.preventDefault()}
@@ -412,7 +438,7 @@ export default function SlingGame() {
           <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-hidden />
           <div ref={grainRef} className="pointer-events-none absolute inset-0" style={{ backgroundSize: "160px 160px" }} aria-hidden />
 
-          <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between px-4 pt-[max(14px,env(safe-area-inset-top))]">
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between px-4 pt-[max(14px,env(safe-area-inset-top))]">
             <div className="text-[14px] font-bold uppercase tracking-[0.12em]">
               Sling <span style={{ color: INK.pink }}>#{today.no}</span>
             </div>
@@ -421,7 +447,7 @@ export default function SlingGame() {
                 <Misprint off={3}>{ui.hops}</Misprint>
               </div>
             )}
-            <div className="flex items-center gap-3">
+            <div className="flex items-start gap-3">
               {inPlay && (
                 <span className="text-[15px] font-bold tabular-nums" aria-label={`${ui.stars} stars`}>
                   <span style={{ color: INK.yellow, WebkitTextStroke: `1px ${INK.blue}` }}>★</span> {ui.stars}
@@ -438,6 +464,19 @@ export default function SlingGame() {
               >
                 {ui.muted ? "Sound off" : "Sound on"}
               </button>
+              {ui.hapticsSupported && (
+                <button
+                  data-ui
+                  type="button"
+                  onClick={toggleHaptics}
+                  className="pointer-events-auto rounded-full border-[1.5px] px-2.5 py-0.5 text-[12px] font-bold uppercase tracking-wider"
+                  style={{ borderColor: INK.blue }}
+                  aria-pressed={ui.haptics}
+                  aria-label={ui.haptics ? "Vibration on. Turn vibration off" : "Vibration off. Turn vibration on"}
+                >
+                  {ui.haptics ? "Buzz on" : "Buzz off"}
+                </button>
+              )}
             </div>
           </div>
 
@@ -511,13 +550,22 @@ export default function SlingGame() {
                   <button
                     type="button"
                     autoFocus
-                    onClick={() => api.current?.restart()}
+                    onClick={() => {
+                      feel("tap");
+                      api.current?.restart();
+                    }}
                     className="border-2 py-2.5 text-[17px] font-extrabold uppercase tracking-[0.06em] text-[#f4ecda]"
                     style={{ background: INK.blue, borderColor: INK.blue }}
                   >
                     Retry
                   </button>
-                  <button type="button" onClick={share} className="border-2 py-2.5 text-[17px] font-extrabold uppercase tracking-[0.06em]" style={{ borderColor: INK.blue, background: INK.yellow }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      feel("button");
+                      share();
+                    }}
+                    className="border-2 py-2.5 text-[17px] font-extrabold uppercase tracking-[0.06em]" style={{ borderColor: INK.blue, background: INK.yellow }}>
                     Share
                   </button>
                 </div>
@@ -525,10 +573,18 @@ export default function SlingGame() {
                   <a href={xIntentUrl(text)} target="_blank" rel="noopener noreferrer">
                     Post on X
                   </a>
-                  <button type="button" onClick={() => void copy()} className="underline underline-offset-2">
+                  <button type="button" onClick={() => {
+                      feel("button");
+                      void copy();
+                    }}
+                    className="underline underline-offset-2">
                     Copy text
                   </button>
-                  <button type="button" onClick={() => void saveImage()} className="underline underline-offset-2">
+                  <button type="button" onClick={() => {
+                      feel("button");
+                      void saveImage();
+                    }}
+                    className="underline underline-offset-2">
                     Save postcard
                   </button>
                 </div>
