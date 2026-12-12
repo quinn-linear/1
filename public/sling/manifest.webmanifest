@@ -1,0 +1,18 @@
+{
+  "id": "/sling",
+  "name": "SLING",
+  "short_name": "SLING",
+  "description": "A daily one-tap orbit game. Fling from planet to planet; everyone gets the same sky, and a new one every day.",
+  "start_url": "/sling",
+  "scope": "/sling",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4ecda",
+  "theme_color": "#f4ecda",
+  "categories": ["games"],
+  "icons": [
+    { "src": "/sling/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/sling/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/sling/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
