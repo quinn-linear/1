@@ -142,3 +142,5 @@ A standalone one-tap browser game that lives beside the recap and shares nothing
 - **Replay:** runs last seconds; the result card retries on Space, a tap outside the card or R. Today's best and tries are kept in `localStorage` only.
 - **Sharing:** Share opens the system share sheet with a 1200x675 postcard of your route where supported, otherwise copies a short spoiler-free text (`lib/sling/share.ts`). "Post on X" only opens X's composer with that text; nothing is ever posted automatically. `/sling` has its own Open Graph image.
 - **Look:** three riso inks (pink, blue, yellow) on cream stock with halftone planets and off-register outlines, drawn on one canvas (`components/sling/draw.ts`); sound is a tiny WebAudio synth with an on/off toggle (M).
+
+**Android app:** `/sling` is installable and plays offline, and `/.well-known/assetlinks.json` (set `ANDROID_PACKAGE_NAME` and `ANDROID_SHA256_FINGERPRINTS`) lets a Trusted Web Activity open it without an address bar. [`docs/android.md`](docs/android.md) walks through building and publishing it on Google Play; store images are in `android/store-listing/`.
