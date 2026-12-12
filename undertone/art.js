@@ -122,47 +122,132 @@ for (let i = 0; i < 48; i++) {
 }
 for (let i = 0; i < 720; i++)
   circle(b, rand() * 600, rand() * 600, rand() * 1.2, "#affeef40");
+base.className = "seabed";
+base.setAttribute("aria-hidden", "true");
+document.getElementById("sea").before(base);
+// Cache a short breathing cycle so dense blooms don't require 64 rotated gradients.
+const poses = 32;
+const sprites = Array.from({ length: 6 }, (_, i) =>
+  Array.from({ length: poses }, (_, pose) => {
+    const tile = document.createElement("canvas");
+    tile.width = tile.height = 128;
+    const g = tile.getContext("2d");
+    g.translate(64, 64);
+    g.scale(1.5, 1.5);
+    specimen(g, i % 3, (pose * tau) / poses, i >= 3);
+    return tile;
+  }),
+);
+const motes = Array.from({ length: 46 }, () => [
+  rand() * 600,
+  rand() * 600,
+  rand() * 2 + 0.5,
+]);
+const rays = Array.from({ length: 14 }, (_, i) => [
+  Math.cos(i * 2.4),
+  Math.sin(i * 2.4),
+]);
 export function paint(c, r, aim, frame) {
-  c.drawImage(base, 0, 0, 600, 600);
-  c.globalCompositeOperation = "lighter";
-  for (const a of r.animals) {
-    c.save();
-    c.translate(a.px, a.py);
-    if (a.until > r.t)
-      c.globalAlpha = 0.08 + 0.35 * Math.max(0, 1 - (a.until - r.t) / 60);
-    specimen(c, a.type, a.phase + frame * 0.04, a.bright);
-    c.restore();
+  c.clearRect(0, 0, 600, 600);
+  c.fillStyle = "#84fff955";
+  for (const [x, y, s] of motes)
+    c.fillRect(
+      x + 6 * Math.sin(frame * 0.017 + y),
+      (y + 600 - ((frame * s * 0.13) % 600)) % 600,
+      s,
+      s,
+    );
+  const targeting = aim && r.drops.length < 5;
+  if (targeting) {
+    c.lineWidth = 1;
+    c.beginPath();
+    for (const a of r.animals) {
+      if (
+        a.until > r.t ||
+        (aim.x - a.px) ** 2 + (aim.y - a.py) ** 2 > radius ** 2
+      )
+        continue;
+      c.moveTo(aim.x, aim.y);
+      c.lineTo(a.px, a.py);
+      c.moveTo(a.px + 16, a.py);
+      c.arc(a.px, a.py, 16, 0, tau);
+    }
+    c.strokeStyle = "#aafef459";
+    c.stroke();
   }
-  for (const w of r.waves) {
-    const u = (r.t - w.start) / 26,
-      col = w.depth === 1 ? "#ffffff" : "#68ffdb";
-    c.globalAlpha = 1 - u;
-    c.lineWidth = 2;
-    circle(c, w.x, w.y, w.reach * Math.min(1, u * 1.3), col + "18", col);
-    halo(c, w.x, w.y, 36, col);
+  for (const a of r.animals) {
+    const pose = Math.floor(((a.phase + frame * 0.045) * poses) / tau) % poses;
+    c.globalAlpha =
+      a.until > r.t ? 0.13 + 0.6 * Math.max(0, 1 - (a.until - r.t) / 75) : 1;
+    c.drawImage(
+      sprites[a.type + (a.bright ? 3 : 0)][pose],
+      a.px - 42,
+      a.py - 42,
+      84,
+      84,
+    );
   }
   c.globalAlpha = 1;
+  c.globalCompositeOperation = "lighter";
+  for (const w of r.waves) {
+    const u = (r.t - w.start) / 26,
+      surge = w.depth > 1 && (w.depth - 1) % 4 === 0;
+    const col = surge ? "#ffcf78" : colors[w.type] || "#ddffff";
+    const reach = w.reach * Math.min(1, u * 1.3);
+    c.globalAlpha = 1 - u;
+    c.lineWidth = surge ? 3 : 1.7;
+    circle(c, w.x, w.y, reach, col + "11", col);
+    c.globalAlpha = (1 - u) * 0.5;
+    c.lineWidth = 1;
+    circle(c, w.x, w.y, reach * 0.78, null, col);
+    if (surge) {
+      c.beginPath();
+      for (const [x, y] of rays) {
+        c.moveTo(w.x + x * reach * 0.85, w.y + y * reach * 0.85);
+        c.lineTo(w.x + x * reach * 1.15, w.y + y * reach * 1.15);
+      }
+      c.stroke();
+    }
+  }
   c.font = "bold 14px system-ui";
   c.textAlign = "center";
   for (let i = r.hits.length - 1; i >= 0; i--) {
     const h = r.hits[i],
       u = (r.t - h.t) / 52;
     if (u > 1) break;
+    const surge = h.depth % 4 === 0,
+      col = surge ? "#ffd36d" : colors[h.type];
     c.globalAlpha = 1 - u;
-    c.fillStyle = "white";
-    c.fillText("+" + h.points, h.x, h.y - 14 - u * 28);
-    for (let j = 0; j < 7; j++)
-      circle(
-        c,
-        h.x + u * 45 * Math.sin(j * 7),
-        h.y + u * 45 * Math.cos(j * 7),
-        2 - u,
-        colors[h.type],
+    if (u < 0.6) {
+      c.strokeStyle = col;
+      c.lineWidth = 2 * (1 - u);
+      c.beginPath();
+      c.moveTo(h.fromX, h.fromY);
+      c.quadraticCurveTo(
+        (h.fromX + h.x) * 0.5,
+        (h.fromY + h.y) * 0.5 - 14,
+        h.x,
+        h.y,
       );
+      c.stroke();
+    }
+    c.fillStyle = surge ? "#ffdf91" : "#f1ffff";
+    c.fillText("+" + h.points, h.x, h.y - 14 - u * 28);
+    c.fillStyle = col;
+    for (let j = 0; j < (surge ? 14 : 6); j++) {
+      const [dx, dy] = rays[j],
+        dist = (1 - (1 - u) ** 3) * (22 + j * 2);
+      c.fillRect(
+        h.x + dx * dist,
+        h.y + dy * dist + u * 9,
+        3 - 2 * u,
+        3 - 2 * u,
+      );
+    }
   }
   c.globalAlpha = 1;
   c.globalCompositeOperation = "source-over";
-  if (aim && r.drops.length < 5) {
+  if (targeting) {
     c.lineWidth = 1.5;
     circle(c, aim.x, aim.y, radius, "#dcfffa0a", "#c2fff5ad");
     circle(c, aim.x, aim.y, 5, "white", "#0f4149");

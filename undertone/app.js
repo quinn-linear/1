@@ -7,7 +7,29 @@ const $ = (id) => document.getElementById(id),
   audio = createAudio(),
   book = $("book"),
   result = $("result");
-ctx.scale(2, 2);
+let pixelLimit = 1080,
+  slowFrames = 0;
+function resize() {
+  const pixels = Math.min(
+    pixelLimit,
+    Math.round(sea.clientWidth * Math.min(2, devicePixelRatio)),
+  );
+  if (!pixels) return;
+  sea.width = sea.height = pixels;
+  ctx.setTransform(pixels / 600, 0, 0, pixels / 600, 0, 0);
+  paint(ctx, r, aim, r.t);
+}
+new ResizeObserver(resize).observe(sea);
+$("expand").onclick = () => {
+  const big = document.body.classList.toggle("focused");
+  $("expand").setAttribute("aria-pressed", big);
+  $("expand").setAttribute(
+    "aria-label",
+    big ? "Restore layout" : "Expand reef",
+  );
+  $("expand").textContent = big ? "×" : "⛶";
+  sea.focus({ preventScroll: true });
+};
 let data = { counts: [0, 0, 0], best: {}, runs: 0, muted: false };
 try {
   const saved = JSON.parse(localStorage.getItem("undertone-v1"));
@@ -68,10 +90,18 @@ let daily = true,
   shareText;
 const day = () => new Date().toISOString().slice(0, 10),
   fmt = (n) => n.toLocaleString("en-US");
+let shownTime, shownScore;
 function hud() {
   const left = Math.max(0, duration - r.t);
-  $("time").textContent = "0:" + String(Math.ceil(left / 60)).padStart(2, "0");
-  $("points").textContent = fmt(r.score);
+  const seconds = Math.ceil(left / 60);
+  if (seconds !== shownTime) {
+    shownTime = seconds;
+    $("time").textContent = "0:" + String(seconds).padStart(2, "0");
+  }
+  if (shownScore !== r.score) {
+    shownScore = r.score;
+    $("points").textContent = fmt(r.score);
+  }
   $("bar").style.transform = "scaleX(" + left / duration + ")";
 }
 function hint() {
@@ -91,9 +121,9 @@ function hint() {
     "Surfacing…",
   ][n];
   $("tip").textContent = [
-    "Tap a cluster to drop. Each creature you light sends out another ripple.",
+    "Aim at a cluster. Hold and slide on touch, then release. Each glow starts another ripple.",
     "Dotted halos mean twice the points and a longer ripple.",
-    "Gold stars reach the farthest. Aim between them and a bright cluster.",
+    "Gold stars reach farthest. Every fourth link releases a wider gold surge.",
     "Dim creatures wake after four seconds. Try a fresh patch.",
     "Wait for a bright halo, then make it count.",
     "Your final ripples are still spreading.",
@@ -240,13 +270,28 @@ function point(e) {
     x: ((e.clientX - b.left) * 600) / b.width,
     y: ((e.clientY - b.top) * 600) / b.height,
   };
-  if (!active) paint(ctx, r, aim, 0);
+  dirty = true;
 }
-sea.onpointermove = point;
+let touchId = null;
+sea.onpointermove = (e) => {
+  if (e.isPrimary) point(e);
+};
+sea.onpointercancel = () => {
+  touchId = null;
+};
+sea.onpointerup = (e) => {
+  if (e.pointerId !== touchId) return;
+  touchId = null;
+  point(e);
+  if (aim.x >= 0 && aim.y >= 0 && aim.x <= 600 && aim.y <= 600) fire();
+};
 sea.onpointerdown = (e) => {
   if (e.isPrimary && e.button === 0) {
     point(e);
-    fire();
+    if (e.pointerType === "touch") {
+      touchId = e.pointerId;
+      sea.setPointerCapture(touchId);
+    } else fire();
   }
 };
 window.onkeydown = (e) => {
@@ -257,6 +302,10 @@ window.onkeydown = (e) => {
     return;
   }
   if (result.open) return;
+  if (e.key === "Escape" && document.body.classList.contains("focused")) {
+    $("expand").click();
+    return;
+  }
   const arrows = {
     ArrowLeft: [-1, 0],
     ArrowRight: [1, 0],
@@ -277,18 +326,27 @@ window.onkeydown = (e) => {
 };
 document.onvisibilitychange = () => (last = performance.now());
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-let idleFrame = 0;
+let dirty = true;
 function tick(now) {
   requestAnimationFrame(tick);
   if (document.hidden || book.open || result.open) return;
   if (!active) {
-    if (!calm.matches && now - idleFrame >= 65) {
-      paint(ctx, r, aim, now * 0.025);
-      idleFrame = now;
+    if (!calm.matches || dirty) {
+      paint(ctx, r, aim, calm.matches ? 0 : now * 0.025);
+      dirty = false;
     }
     return;
   }
-  elapsed += Math.max(0, now - last) * 0.06;
+  // Leave simulation timing alone on slower displays. Trim raster detail only
+  // after sustained misses, not a single late frame or a pause.
+  const delta = Math.max(0, now - last);
+  slowFrames = delta > 24 ? slowFrames + 2 : Math.max(0, slowFrames - 1);
+  if (slowFrames >= 12 && sea.width > 640) {
+    pixelLimit = Math.max(640, Math.floor(sea.width * 0.82));
+    slowFrames = 0;
+    resize();
+  }
+  elapsed += delta * 0.06;
   last = now;
   let index = r.hits.length;
   while (elapsed >= 1 && !r.done) {
@@ -305,4 +363,5 @@ function tick(now) {
   if (r.done) finish();
 }
 start();
+resize();
 requestAnimationFrame(tick);

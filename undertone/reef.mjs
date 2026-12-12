@@ -7,7 +7,7 @@ export function random(seed) {
   };
 }
 export const duration = 60 * 25,
-  radius = 72,
+  radius = 91,
   size = 600;
 export function reef(seed) {
   const rand = random(seed),
@@ -47,8 +47,8 @@ export function reef(seed) {
     }
   }
   move();
-  function wave(x, y, depth, reach) {
-    waves.push({ x, y, depth, reach, start: game.t });
+  function wave(x, y, depth, reach, type = -1) {
+    waves.push({ x, y, depth, reach, type, start: game.t });
   }
   function drop(x, y) {
     if (game.done || drops.length === 5 || game.t >= duration) return false;
@@ -80,8 +80,25 @@ export function reef(seed) {
           10 * Math.min(10, depth) * (bright ? 2 : 1) * (type === 2 ? 2 : 1);
         game.score += points;
         game.depth = Math.max(depth, game.depth);
-        hits.push({ x, y, points, depth, type, t: game.t });
-        wave(x, y, depth + 1, [49, 64, 93][type] + (bright ? 21 : 0));
+        hits.push({
+          x,
+          y,
+          fromX: w.x,
+          fromY: w.y,
+          points,
+          depth,
+          type,
+          t: game.t,
+        });
+        // Every fourth link bridges wider gaps, without increasing all later waves.
+        const surge = depth % 4 === 0;
+        wave(
+          x,
+          y,
+          depth + 1,
+          [56, 70, 98][type] + (bright ? 21 : 0) + (surge ? 16 : 0),
+          type,
+        );
       }
     }
     // Bound extremely rare regeneration cycles after the last playable tick.

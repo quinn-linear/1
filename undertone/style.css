@@ -3,8 +3,8 @@
 }
 body {
   margin: auto;
-  max-width: 1440px;
-  padding: 0 5vw;
+  max-width: 1920px;
+  padding: 0 2.5vw;
   min-height: 100svh;
   background:
     radial-gradient(ellipse at 48% 35%, #0c3542, transparent 68%), #05131e;
@@ -32,7 +32,7 @@ h1,
 header,
 footer {
   justify-content: space-between;
-  padding: 22px 0;
+  padding: 10px 0;
 }
 header {
   border-bottom: 1px solid var(--line);
@@ -77,15 +77,15 @@ button[aria-pressed="true"],
 }
 main {
   display: grid;
-  grid-template-columns: 1fr min(52vw, 72vh, 740px) 1fr;
+  grid-template-columns: 1fr min(60vw, calc(100svh - 122px), 1080px) 1fr;
   align-items: center;
-  gap: 4vw;
-  margin: 30px 0;
+  gap: 2vw;
+  margin: 10px 0;
 }
 .tank {
   position: relative;
   overflow: hidden;
-  border-radius: 6%;
+  border-radius: 4%;
   box-shadow:
     0 0 0 1px #8af9ee42,
     0 25px 90px #0005;
@@ -97,7 +97,13 @@ canvas {
   width: 100%;
   display: block;
 }
+.seabed {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
 #sea {
+  position: relative;
   touch-action: none;
   cursor: crosshair;
 }
@@ -231,14 +237,14 @@ textarea {
 }
 @media (max-width: 1050px), (max-aspect-ratio: 11/10) {
   body {
-    max-width: 690px;
-    padding: 0 4vw;
+    max-width: min(100%, 100svh);
+    padding: 0 1.5vw;
     justify-content: flex-start;
   }
   main {
     grid-template-columns: 100%;
-    gap: 16px;
-    margin: 16px 0;
+    gap: 10px;
+    margin: 8px 0;
   }
   header,
   footer {
@@ -268,12 +274,12 @@ textarea {
     gap: 8px;
   }
   .mode {
-    margin-right: 8%;
+    margin-right: 0;
   }
   #date {
     margin: 0;
     text-align: right;
-    flex: 1 0 35%;
+    flex: 1 0 calc(100% - 160px);
   }
   strong,
   b {
@@ -312,6 +318,120 @@ textarea {
   footer {
     font-size: 9px;
     flex-wrap: wrap;
+  }
+}
+#expand {
+  position: absolute;
+  right: 9px;
+  top: 9px;
+  width: 40px;
+  height: 40px;
+  font: 24px/1 system-ui;
+  padding: 0;
+  background: #041828bf;
+  color: white;
+}
+body.focused {
+  padding: 0;
+  max-width: none;
+  justify-content: center;
+}
+.focused :is(header, footer, .info, .mode, #date) {
+  display: none;
+}
+.focused main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+.focused .stats {
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  width: min(98vw, 800px);
+  gap: 3px;
+}
+.focused :is(strong, b) {
+  font: 22px system-ui;
+}
+.focused small {
+  font-size: 10px;
+}
+.focused .tank {
+  width: min(100vw, calc(100svh - 70px));
+}
+@media (max-height: 720px) and (min-width: 1051px) {
+  #guide {
+    margin: 10px 0;
+  }
+  .stats {
+    gap: 17px;
+  }
+  .info h2 {
+    font-size: 32px;
+  }
+  .species {
+    margin: 3px 0;
+  }
+}
+@media (max-width: 1050px) and (orientation: landscape) {
+  body {
+    max-width: none;
+  }
+  main {
+    grid-template-columns: 1fr min(59vw, calc(100svh - 85px)) 1fr;
+  }
+  .stats {
+    display: grid;
+    gap: 10px;
+  }
+  .info #restart {
+    position: static;
+  }
+  #date {
+    text-align: left;
+  }
+  footer {
+    display: none;
+  }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  header,
+  .info p,
+  .info h2,
+  #date,
+  .mode {
+    display: none;
+  }
+  main {
+    grid-template-columns: 1fr min(65vw, 96svh) 1fr;
+    margin: auto 0;
+  }
+  .stats {
+    gap: 4px;
+  }
+  .info small {
+    display: block;
+    margin-bottom: 10px;
+  }
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  .focused main {
+    display: grid;
+    grid-template-columns: 1fr min(100svh, 75vw) 1fr;
+    gap: 0;
+  }
+  .focused .stats {
+    width: auto;
+    flex-direction: column;
+    align-items: center;
+  }
+  .focused .tank {
+    width: 100%;
+  }
+  .focused #pearls {
+    gap: 4px;
   }
 }
 @media (pointer: coarse) {
