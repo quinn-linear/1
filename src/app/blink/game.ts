@@ -71,11 +71,104 @@ LAP|Once around a track|Where a cat might sit|Mile|Sofa|Bed
 COURT|A tennis surface|Where trials happen|Grass|Jury|Hall
 BAR|A unit of pressure|A place to get a drink|Pascal|Pub|Cafe
 TICK|A tiny parasite|The sound of a clock|Flea|Chime|Mite`;
-export const deck = rows.split("\n").map((line) => {
-  const [answer, left, right, ...traps] = line.split("|");
-  return { answer, left, right, traps };
-});
-export function run(seed: number) {
+const themes = {
+  Movies: `UP|A direction|Pixar’s balloon adventure|North|Brave|High
+JAWS|They hold your teeth|Spielberg shark movie|Gums|Reef|Bones
+CARS|Vehicles on a road|Pixar racing movie|Trucks|Speed|Wheels
+FROZEN|Turned to ice|Disney musical set in Arendelle|Cold|Moana|Tangled
+DUNE|A hill of sand|Sci-fi film set on Arrakis|Desert|Alien|Ridge
+HEAT|High temperature|Mann’s LA heist film|Fire|Thief|Drive
+SPEED|Distance over time|A bus that can’t slow down|Rate|Rush|Crash
+ALIEN|A visitor from space|Horror film aboard the Nostromo|Martian|Life|Guest
+ROCKY|Covered in stones|Stallone boxing film|Rough|Creed|Gravel
+GHOST|A wandering spirit|Romance with a pottery scene|Phantom|Casper|Soul
+HER|“I saw ___” (female pronoun)|Romance with an operating system|His|Us|She
+IT|A two-letter pronoun|Horror film set in Derry|We|Scream|Us
+COCO|First name of designer Chanel|Pixar’s Land of the Dead film|Karl|Soul|Luca
+BRAVE|Showing courage|Pixar movie set in Scotland|Bold|Onward|Fearless
+GRAVITY|A force of attraction|Bullock’s space survival film|Pull|Arrival|Orbit
+CARRIE|A common first name|Stephen King’s prom nightmare|Annie|Misery|Rose
+SCREAM|A loud cry|Slasher set in Woodsboro|Yell|Halloween|Panic
+CREDITS|Names after a film|Units earned at college|Cast|Grades|Titles
+TRAILER|Towed behind a truck|A preview at the cinema|Cart|Teaser|Ad
+EXTRA|More than needed|A background actor|Spare|Double|Bonus`,
+  Tech: `COOKIE|A baked treat|Small bit of browser data|Cake|Cache|Pie
+CLOUD|A mass of water droplets|Remote computing, with “the”|Fog|Web|Sky
+BUG|A little insect|A software defect|Ant|Glitch|Error
+CHIP|A thin potato snack|A tiny integrated circuit|Crisp|Board|Snack
+WINDOW|A pane in a wall|A draggable app frame|Glass|Tab|Door
+TAB|A running bar bill|One of many in a browser|Check|Page|Menu
+PORT|A harbor|A place to plug in USB|Bay|Socket|Cable
+CRASH|A car collision|An app suddenly quits|Dent|Freeze|Lag
+VIRUS|Causes the flu|Self-replicating malware|Germ|Spam|Cold
+THREAD|Goes through a needle|A chain of replies|Yarn|Feed|Chat
+STREAM|A small river|Broadcast live online|Creek|Post|Upload
+KEY|Opens a padlock|Press one to type|Code|Button|Switch
+PYTHON|A large snake|A language with indentation rules|Boa|Ruby|Cobra
+RUBY|A red gemstone|The language behind Rails|Garnet|Java|Opal
+JAVA|A cup of coffee|Language that runs on the JVM|Brew|Rust|Tea
+RUST|Corrosion on iron|Language with a borrow checker|Oxide|Go|Decay
+FORK|A dinner utensil|A copy of a code repository|Knife|Clone|Branch
+PATCH|A fabric repair|A software fix|Stitch|Update|Tape
+SHELL|A snail’s home|A command interpreter|Nest|Prompt|Script
+CACHE|A hidden stash|Fast storage for reused data|Hoard|Disk|Stack`,
+  Music: `NOTE|A short written message|A single musical sound|Memo|Chord|Letter
+REST|Take a break|A symbol for silence|Sleep|Pause|Stop
+BRIDGE|Crosses a river|Contrasting part of a song|Ferry|Verse|Hook
+HOOK|Catches a fish|A catchy musical idea|Net|Riff|Beat
+TRACK|A running oval|One song on an album|Lane|Single|Field
+SCORE|Points in a game|Music written for a film|Goal|Theme|Count
+FLAT|A British apartment|Lowered by a semitone|House|Sharp|Low
+SHARP|Like a knife’s edge|Raised by a semitone|Keen|Flat|High
+BASS|A freshwater fish|A low singing voice|Trout|Tenor|Alto
+MAJOR|A college field of study|Key of a scale like C–D–E–F–G–A–B|Degree|Minor|Class
+MINOR|Someone under legal age|Key type with a lowered third|Child|Major|Youth
+BOW|Launches arrows|Drawn across violin strings|Quiver|Pick|Stick
+ORGAN|A kidney, for example|An instrument with pipes|Tissue|Flute|Piano
+FRET|Worry about something|A metal strip on a guitar neck|Panic|String|Peg
+JAM|A fruit spread|Improvise together|Honey|Sing|Butter
+COVER|A book’s outer layer|A remake of someone’s song|Spine|Remix|Page
+SINGLE|Not in a relationship|One song released on its own|Solo|Album|Alone
+BEAT|Defeat an opponent|The pulse of a song|Win|Tempo|Pace
+SAMPLE|A free taste|Audio reused in a new track|Bite|Loop|Clip
+PITCH|A sales presentation|How high a sound is|Offer|Volume|Tone`,
+  "Pop Culture": `SWIFT|Very fast|Taylor’s last name|Quick|Perry|Grande
+GRANDE|A coffee size|Ariana’s last name|Tall|Swift|Venti
+STYLES|Ways of dressing|Harry of One Direction|Trends|Payne|Looks
+STONE|A piece of rock|Emma of La La Land|Pebble|Watson|Wood
+BLACK|The darkest color|Jack of School of Rock|Blue|White|Brown
+WEST|Sunset direction|Kanye’s surname|East|North|South
+PINK|A mix of red and white|Singer of “So What”|Rose|Adele|Red
+QUEEN|A royal ruler|Band behind “Bohemian Rhapsody”|King|Prince|Muse
+PRINCE|A royal son|Artist behind “Purple Rain”|Duke|King|Sting
+STING|What a bee can do|Lead singer of The Police|Buzz|Bono|Bite
+DRAKE|A male duck|Rapper behind “Hotline Bling”|Goose|Usher|Jay
+USHER|Shows you to your seat|Singer of “Yeah!”|Host|Drake|Guide
+WEDNESDAY|Day after Tuesday|Netflix’s Addams series|Friday|Dark|Sunday
+FRIENDS|Your pals|Sitcom with Central Perk|Peers|Cheers|Family
+LOST|Unable to find the way|TV drama about Flight 815|Gone|Manifest|Dark
+SURVIVOR|Someone who makes it out alive|Reality show with a tribal council|Winner|Alone|Hero
+VOGUE|What’s in fashion|Madonna’s dance hit|Trend|Holiday|Style
+AVATAR|Your virtual persona|Cameron’s Pandora blockbuster|Icon|Titanic|Profile
+TITANIC|Enormous in size|Film featuring a doomed liner|Giant|Jaws|Huge
+MATRIX|A grid of numbers|“The ___”, red or blue pill?|Table|Choice|Grid`,
+};
+function parse(text: string) {
+  return text.split("\n").map((line) => {
+    const [answer, left, right, ...traps] = line.split("|");
+    return { answer, left, right, traps };
+  });
+}
+export const deck = parse(rows);
+export const categories = [
+  "Mixed",
+  "Movies",
+  "Tech",
+  "Pop Culture",
+  "Music",
+] as const;
+export type Category = (typeof categories)[number];
+export function run(seed: number, category: Category = "Mixed") {
   let state = (seed % 2147483646) + 1;
   function shuffle<T>(values: T[]) {
     const a = values.slice();
@@ -86,13 +179,15 @@ export function run(seed: number) {
     }
     return a;
   }
-  return shuffle(deck).map(({ answer, left, right, traps }) => ({
-    answer,
-    clues: shuffle([left, right]),
-    choices: shuffle([answer, ...traps.map((t) => t.toUpperCase())]),
-  }));
+  return shuffle(category === "Mixed" ? deck : parse(themes[category])).map(
+    ({ answer, left, right, traps }) => ({
+      answer,
+      clues: shuffle([left, right]),
+      choices: shuffle([answer, ...traps.map((t) => t.toUpperCase())]),
+    }),
+  );
 }
 export const limit = (index: number) => Math.max(1700, 6300 - 260 * index);
 export const dayKey = () => new Date().toISOString().slice(0, 10);
-export const daily = (day: string) =>
-  run(Date.parse(day) / 86400000).slice(0, 20);
+export const daily = (day: string, category: Category = "Mixed") =>
+  run(Date.parse(day) / 86400000, category).slice(0, 20);

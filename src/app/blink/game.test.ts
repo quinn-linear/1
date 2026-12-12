@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { daily, deck, limit, run } from "./game.ts";
+import { daily, deck, limit, run, categories } from "./game.ts";
 test("each run deals every answer once, among four distinct choices", () => {
   const cards = run(1234);
   assert.equal(new Set(cards.map((c) => c.answer)).size, deck.length);
@@ -20,4 +20,19 @@ test("UTC deck replays exactly and changes tomorrow", () => {
 test("clock tightens but stays readable", () => {
   assert.ok(limit(0) > limit(4));
   assert.equal(limit(60), 1700);
+});
+
+test("category decks reproduce their own daily and shuffled challenges", () => {
+  for (const category of categories.slice(1)) {
+    const cards = run(43, category);
+    assert.equal(new Set(cards.map((c) => c.answer)).size, 20);
+    assert.deepEqual(cards, run(43, category));
+    assert.notDeepEqual(cards, run(44, category));
+    assert.equal(daily("2026-12-12", category).length, 20);
+    for (const card of cards) {
+      assert.equal(new Set(card.choices).size, 4);
+      assert.ok(card.choices.includes(card.answer));
+      assert.ok(card.clues.every(Boolean));
+    }
+  }
 });

@@ -1,15 +1,19 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
-import { daily, dayKey, run, limit } from "./game";
+import { daily, dayKey, run, limit, categories, type Category } from "./game";
 import s from "./press.module.css";
 
 type Deal = {
+  category: Category;
   day: string;
   seed: number;
   cards: ReturnType<typeof run>;
   rival?: number;
 };
-function deal(mode: "today" | "mix" | "link"): Deal {
+function deal(
+  mode: "today" | "mix" | "link",
+  selected: Category = "Mixed",
+): Deal {
   const params = new URLSearchParams(location.search);
   const date = params.get("day") || "";
   const day =
@@ -28,9 +32,14 @@ function deal(mode: "today" | "mix" | "link"): Deal {
           code <= 2_000_000_000
         ? code
         : 0;
-  const cards = seed ? run(seed) : daily(day);
+  const category =
+    mode === "link"
+      ? (categories.find((c) => c === params.get("category")) ?? "Mixed")
+      : selected;
+  const cards = seed ? run(seed, category) : daily(day, category);
   const rival = Number(params.get("beat"));
   return {
+    category,
     day,
     seed,
     cards,
@@ -54,7 +63,11 @@ function record(key: string, value = 0) {
   }
 }
 function storage(d: Deal) {
-  return "doubletake:" + (d.seed ? "mix" : d.day);
+  return (
+    "doubletake:" +
+    (d.category === "Mixed" ? "" : d.category + ":") +
+    (d.seed ? "mix" : d.day)
+  );
 }
 type Round = {
   deal: Deal;
@@ -184,50 +197,18 @@ export default function Press() {
     ended = won || phase === "over",
     marked = ended || phase === "hit";
   const streak = index + Number(won || phase === "hit");
-  const result = `DOUBLE TAKE · ${d.seed ? "Shuffle" : d.day}\n${streak}/${d.cards.length} ${won ? "👑" : choice ? "💥" : "⏱"} · ${won ? "Can you match me?" : "Can you beat me?"}`;
+  const result = `DOUBLE TAKE · ${d.category} · ${d.seed ? "Shuffle" : d.day}\n${streak}/${d.cards.length} ${won ? "👑" : choice ? "💥" : "⏱"} · ${won ? "Can you match me?" : "Can you beat me?"}`;
   function share() {
     const intent = new URL("https://twitter.com/intent/tweet");
     intent.searchParams.set("text", result);
     if (location.protocol === "https:") {
       const url = new URL("/blink", location.origin);
       url.searchParams.set(d.seed ? "mix" : "day", String(d.seed || d.day));
+      if (d.category !== "Mixed") url.searchParams.set("category", d.category);
       url.searchParams.set("beat", String(streak));
       intent.searchParams.set("url", url.href);
     }
     window.open(intent.href, "_blank", "noopener,noreferrer");
-  }
-  function save() {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1200;
-    canvas.height = 1200;
-    const c = canvas.getContext("2d")!;
-    c.fillStyle = "#19152b";
-    c.fillRect(0, 0, 1200, 1200);
-    c.textAlign = "center";
-    function line(text: string, y: number, size: number, color: string) {
-      c.fillStyle = color;
-      c.font = `900 ${size}px Arial,sans-serif`;
-      c.fillText(text, 600, y, 1080);
-    }
-    line("DOUBLE TAKE", 170, 120, "#ffed60");
-    line(`${streak} IN A ROW`, 345, 106, "#cdff52");
-    line(won ? "I CLEARED THE DECK" : "THIS ONE GOT ME", 460, 45, "white");
-    card.clues.forEach((v, i) => {
-      c.fillStyle = i ? "#ff91c2" : "#96e6ff";
-      c.fillRect(60, 515 + i * 180, 1080, 155);
-      line(v, 616 + i * 180, 70, "#19152b");
-    });
-    line("ONE WORD. WHAT IS IT?", 987, 63, "#ffed60");
-    line(
-      d.seed ? `SHUFFLE / ${d.seed}` : `DAILY / ${d.day}`,
-      1110,
-      42,
-      "white",
-    );
-    const link = document.createElement("a");
-    link.download = `double-take-${streak}.png`;
-    link.href = canvas.toDataURL();
-    link.click();
   }
   return (
     <main className={s.stage}>
@@ -248,8 +229,29 @@ export default function Press() {
             Sound {sound ? "on" : "off"}
           </button>
         </header>
+
+        <nav className={s.categories} aria-label="Category" data-extra>
+          {categories.map((category) => (
+            <button
+              key={category}
+              disabled={phase !== "ready" && !ended}
+              aria-pressed={d.category === category}
+              onClick={() =>
+                start.current(deal(d.seed ? "mix" : "today", category))
+              }
+            >
+              {category}
+            </button>
+          ))}
+        </nav>
         <div className={s.stats}>
-          <span>{d.seed ? "SHUFFLE" : `DAILY · ${d.day}`}</span>
+          <span>
+            {d.category !== "Mixed"
+              ? `${d.category} · ${d.seed ? "Shuffle" : "Daily"}`
+              : d.seed
+                ? "SHUFFLE"
+                : `DAILY · ${d.day}`}
+          </span>
           <strong key={streak}>
             {streak} <small>IN A ROW</small>
           </strong>
@@ -329,22 +331,33 @@ export default function Press() {
             </div>
             <div className={s.actions}>
               <button onClick={() => start.current(d)}>Retry ↻</button>
-              <button data-extra onClick={() => start.current(deal("mix"))}>
+              <button
+                data-extra
+                onClick={() => start.current(deal("mix", d.category))}
+              >
                 New deck →
               </button>
             </div>
             <div className={s.links} data-extra>
-              <button onClick={save}>Save puzzle</button>
-              <button onClick={share}>Challenge on X ↗</button>
+              <button className={s.x} onClick={share}>
+                Share on X ↗
+              </button>
             </div>
           </div>
         )}
         {phase === "ready" && (
           <div className={s.links} data-extra>
             <button
-              onClick={() => start.current(deal(d.seed ? "today" : "mix"))}
+              onClick={() =>
+                start.current(deal(d.seed ? "today" : "mix", d.category))
+              }
             >
-              {d.seed ? "Play today’s 20" : "Shuffle all 72"} →
+              {d.seed
+                ? "Play today’s 20"
+                : d.category === "Mixed"
+                  ? "Shuffle all 72"
+                  : `Shuffle ${d.category}`}{" "}
+              →
             </button>
           </div>
         )}
