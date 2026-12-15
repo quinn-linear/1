@@ -90,13 +90,17 @@
           ><span>Random reefs · Unlimited dives</span>
         </button>
       </div>
+      <div class="extra">
+        <button id="trials">Current trials · 3D</button
+        ><button id="replay">Watch intro</button>
+      </div>
       <p id="notice" role="status"></p>
       <small>Progress saved in this browser</small>
     </div>
     <div id="map" hidden>
       <button id="back">‹ Modes</button>
-      <h2>Expedition</h2>
-      <p>Beat each target to descend. Replay any unlocked reef.</p>
+      <h2 id="mapTitle">Expedition</h2>
+      <p id="mapTip">Beat each target to descend. Replay any unlocked reef.</p>
       <div id="stages"></div>
     </div>
   </dialog>
@@ -132,6 +136,24 @@
       id="fallback"
       aria-label="Select result to copy"
     ></textarea>
+  </dialog>
+  <dialog id="voyage" aria-label="Undertone voyage">
+    <canvas
+      id="water"
+      tabindex="0"
+      aria-label="Swim with arrow keys or drag"
+    ></canvas>
+    <div id="helm">
+      <button id="leave">Menu</button><span id="meter"></span
+      ><button id="pause">Pause</button>
+    </div>
+    <progress id="distance" max="1" hidden></progress>
+    <section id="panel">
+      <h2 id="storyTitle"></h2>
+      <p id="caption"></p>
+      <button id="action"></button
+      ><button id="assist" hidden>Take a tow</button>
+    </section>
   </dialog>
   <script type="module" src="app.js"></script>
 </html>

@@ -1,3 +1,5 @@
+import { voyage } from "./voyage.js";
+import { routes, medal } from "./current.mjs";
 import { createAudio } from "./audio.js";
 import { reef, duration, bonusDepth, baseDrops, habitats } from "./reef.mjs";
 import { paint, card, specimen } from "./art.js";
@@ -40,6 +42,8 @@ function save() {
   try {
     // Keep unlocks earned in another tab when this tab saves a preference or result.
     const stored = JSON.parse(localStorage.getItem("undertone-v1"));
+    if (data.crossings && stored?.crossings)
+      data.crossings = data.crossings.map((v, i) => v || stored.crossings[i]);
     for (const [id, score] of Object.entries(stored?.best || {}))
       data.best[id] = Math.max(score, data.best[id] || 0);
     localStorage.setItem("undertone-v1", JSON.stringify(data));
@@ -289,11 +293,73 @@ function choose(next, i = 0) {
   start();
   sea.focus({ preventScroll: true });
 }
-function map() {
+const journey = voyage(audio, () => home());
+// Earlier versions unlocked the next reef immediately after scoring.
+if (!data.crossings) {
+  data.crossings = routes.map((_, i) => cleared(i));
+  save();
+}
+function story(i, next) {
+  menu.close();
+  result.close();
+  journey.story(i, next);
+}
+function pass(i, trial = false) {
+  menu.close();
+  result.close();
+  journey.crossing(i, trial, (s, checkpoint) => {
+    if (checkpoint || s.assisted) {
+      if (!trial) data.crossings[i] = true;
+      if (s.won) {
+        const k = (trial ? "trial:" : "crossing:") + i;
+        data.best[k] = Math.max(
+          data.best[k] || 0,
+          100000 - Math.round(s.time * 60),
+        );
+        data.best[k + ":medal"] = Math.max(
+          data.best[k + ":medal"] || 0,
+          medal(s),
+        );
+      }
+      save();
+    }
+    if (!checkpoint) {
+      if (trial) map(true);
+      else choose("expedition", i + 1);
+    }
+  });
+}
+function travel(i) {
+  story(i + 1, () => pass(i));
+}
+function map(trial = false) {
   home();
   $("landing").hidden = true;
   $("map").hidden = false;
   $("stages").replaceChildren();
+  $("mapTitle").textContent = trial ? "Current trials" : "Expedition";
+  $("mapTip").textContent = trial
+    ? "Race the currents. Catch every ring for gold."
+    : "Clear each reef and ride the current to the next.";
+  if (trial) {
+    routes.forEach((name, i) => {
+      const b = document.createElement("button"),
+        k = "trial:" + i;
+      b.textContent =
+        name +
+        (data.best[k]
+          ? " · " +
+            ["", "Bronze", "Silver", "Gold"][data.best[k + ":medal"]] +
+            " · " +
+            "Fastest " +
+            ((100000 - data.best[k]) / 60).toFixed(2) +
+            "s"
+          : " · Race →");
+      b.onclick = () => pass(i, true);
+      $("stages").append(b);
+    });
+    return;
+  }
   habitats.forEach((h, i) => {
     const btn = document.createElement("button"),
       tile = document.createElement("canvas"),
@@ -309,7 +375,9 @@ function map() {
         " / " +
         fmt(h.goal);
     btn.append(tile, i + 1 + " · " + h.name, desc);
-    btn.onclick = () => choose("expedition", i);
+    const pending = i > 0 && cleared(i - 1) && !data.crossings[i - 1];
+    if (pending) desc.textContent = "Swim to unlock →";
+    btn.onclick = () => (pending ? travel(i - 1) : choose("expedition", i));
     $("stages").append(btn);
   });
 }
@@ -331,15 +399,21 @@ $("home").onclick = () => {
 $("modes").onclick = $("back").onclick = () => home();
 $("daily").onclick = () => choose("daily");
 $("free").onclick = () => choose("free");
-$("expedition").onclick = map;
+$("expedition").onclick = () => map();
+$("trials").onclick = () => map(true);
+$("replay").onclick = () => {
+  audio.unlock();
+  story(0, () => home());
+};
 $("restart").onclick = () => {
   if (!daily) choose(mode, level);
 };
 $("again").onclick = () => {
   if (daily) home();
   else if (mode === "expedition" && won) {
-    if (level + 1 === habitats.length) map();
-    else choose(mode, level + 1);
+    if (level + 1 === habitats.length) story(5, () => map());
+    else if (data.crossings[level]) choose(mode, level + 1);
+    else travel(level);
   } else choose(mode, level);
 };
 setInterval(() => {
@@ -385,8 +459,10 @@ function finish() {
     ? "Back to modes"
     : won
       ? next
-        ? "Next reef →"
-        : "Expedition map"
+        ? data.crossings[level]
+          ? "Next reef →"
+          : "Ride the current →"
+        : "Hear the finale"
       : "Dive again";
   $("modes").hidden = daily;
   $("outcome").textContent = daily
@@ -529,8 +605,26 @@ sea.onpointerdown = (e) => {
     } else fire();
   }
 };
+window.undertoneBack = () => {
+  if (journey.active()) journey.back();
+  else if (book.open) book.close();
+  else if (menu.open && !$("map").hidden) home();
+  else if (menu.open) return false;
+  else if (result.open) home();
+  else if (document.body.classList.contains("focused")) $("expand").click();
+  else $("home").click();
+  return true;
+};
 window.onkeydown = (e) => {
-  if (menu.open || book.open || e.altKey || e.metaKey || e.ctrlKey) return;
+  if (
+    journey.active() ||
+    menu.open ||
+    book.open ||
+    e.altKey ||
+    e.metaKey ||
+    e.ctrlKey
+  )
+    return;
   if (!daily && e.key.toLowerCase() === "r" && !e.repeat) {
     start();
     sea.focus();
@@ -564,7 +658,14 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 let dirty = true;
 function tick(now) {
   requestAnimationFrame(tick);
-  if (document.hidden || menu.open || book.open || result.open) return;
+  if (
+    journey.active() ||
+    document.hidden ||
+    menu.open ||
+    book.open ||
+    result.open
+  )
+    return;
   if (!active) {
     if (!calm.matches || dirty) {
       paint(ctx, r, aim, calm.matches ? 0 : now * 0.025);
@@ -604,5 +705,11 @@ function tick(now) {
 }
 start();
 resize();
-home();
+if (data.introSeen) home();
+else
+  story(0, () => {
+    data.introSeen = true;
+    save();
+    home();
+  });
 requestAnimationFrame(tick);

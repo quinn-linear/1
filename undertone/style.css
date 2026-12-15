@@ -245,6 +245,98 @@ dialog {
   border-radius: 28px;
   padding: 26px;
 }
+.extra {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin: 14px 0;
+}
+.extra button {
+  color: var(--mint);
+}
+#voyage {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: #041224;
+}
+#water {
+  touch-action: none;
+  width: 100%;
+  height: 100%;
+  outline: 0;
+}
+#helm {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: max(10px, env(safe-area-inset-top)) 10px 14px;
+  background: linear-gradient(#03152aca, transparent);
+  font: clamp(11px, 2.9vw, 17px) monospace;
+  font-variant-numeric: tabular-nums;
+  gap: 4px;
+}
+#helm button {
+  padding: 11px;
+  color: white;
+  background: #0313268a;
+}
+#distance {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 7px;
+  accent-color: var(--mint);
+}
+#panel {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  text-align: center;
+  padding: 8vh 18px max(5vh, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, #020d20ed 32%);
+  max-height: 80%;
+  overflow: auto;
+}
+#panel h2 {
+  font-size: clamp(30px, 5vw, 62px);
+  margin: 8px auto;
+}
+#caption {
+  margin: 12px auto;
+  color: #e3fffe;
+  max-width: 560px;
+  font-size: clamp(15px, 2.2vw, 20px);
+}
+#action {
+  background: var(--mint);
+  color: #042436;
+  min-width: 142px;
+}
+#assist {
+  margin-left: 8px;
+}
+@media (max-height: 520px) {
+  #panel {
+    padding: 26px 12px 8px;
+  }
+  #caption {
+    margin: 6px auto;
+    font-size: 14px;
+  }
+  #panel h2 {
+    font-size: 28px;
+  }
+}
 #menu {
   width: min(880px, 96vw);
   max-height: 96svh;
