@@ -28,7 +28,45 @@ export function voiceRoom() {
     if (energy / l.bytes.length > 0.00001) l.lastSignal = now;
     return now - l.lastSignal < 300;
   }
+  // Measure decoded audio independently of the playback device and Web Audio graph.
+  async function checkReception(l, now) {
+    if (
+      l.checking ||
+      now < (l.nextCheck || 0) ||
+      l.pc.connectionState !== "connected"
+    )
+      return;
+    l.checking = true;
+    l.nextCheck = now + 250;
+    try {
+      for (const s of (await l.pc.getStats()).values()) {
+        if (s.type !== "inbound-rtp" || s.kind !== "audio") continue;
+        if (s.bytesReceived > (l.bytesIn || 0)) l.lastPacket = now;
+        l.bytesIn = s.bytesReceived;
+        const duration = s.totalSamplesDuration - (l.duration || 0);
+        if (
+          duration > 0 &&
+          (s.totalAudioEnergy - (l.energy || 0)) / duration > 0.00001
+        )
+          l.received = now;
+        l.duration = s.totalSamplesDuration;
+        l.energy = s.totalAudioEnergy;
+      }
+    } catch {
+      /* Some browsers only expose the analyser. */
+    } finally {
+      l.checking = false;
+    }
+  }
   function refresh() {
+    const now = performance.now();
+    let incoming = false,
+      packets = false;
+    for (const l of links.values()) {
+      checkReception(l, now);
+      incoming ||= now - l.received < 500 || sample(l);
+      packets ||= now - l.lastPacket < 1200;
+    }
     const talking = sample(input);
     button.classList.toggle("speaking", talking);
     const connected = Array.from(links.values()).filter(
@@ -37,7 +75,9 @@ export function voiceRoom() {
     const state = !nearby
       ? "No one in range"
       : connected
-        ? connected + " of " + nearby + " linked"
+        ? connected +
+          " linked · " +
+          (incoming ? "Receiving voice" : packets ? "Quiet" : "No audio yet")
         : performance.now() - waitingSince > 10000
           ? "Voice not connected"
           : "Connecting voice…";
@@ -45,11 +85,22 @@ export function voiceRoom() {
       (track ? (talking ? "Mic picking up · " : "Mic quiet · ") : "") + state;
     if (info.textContent !== label) info.textContent = label;
   }
+  function play(l) {
+    l.audio.play().then(
+      () => {
+        l.blocked = false;
+        status();
+      },
+      () => {
+        l.blocked = true;
+        status();
+      },
+    );
+  }
   function resumePlayback() {
     if (!ctx || ctx.state === "closed") return;
     if (ctx.state !== "running") ctx.resume().then(status, status);
-    for (const l of links.values())
-      if (l.audio?.paused) l.audio.play().catch(() => {});
+    for (const l of links.values()) if (l.audio?.paused || l.blocked) play(l);
   }
   listen.onclick = resumePlayback;
   window.addEventListener("pointerup", resumePlayback);
@@ -68,7 +119,8 @@ export function voiceRoom() {
     listen.hidden =
       button.hidden ||
       !ctx ||
-      ctx.state === "running" ||
+      (ctx.state === "running" &&
+        !Array.from(links.values()).some((l) => l.blocked)) ||
       ctx.state === "closed";
     button.textContent = !supported
       ? "Voice unavailable"
@@ -167,7 +219,12 @@ export function voiceRoom() {
     l.pc.close();
     l.source?.disconnect();
     l.gain.disconnect();
-    l.audio?.pause();
+    if (l.audio) {
+      l.audio.pause();
+      l.audio.srcObject = null;
+      l.audio.remove();
+    }
+    status();
   }
   function reset() {
     nearby = 0;
@@ -214,7 +271,7 @@ export function voiceRoom() {
       meter = ctx.createAnalyser();
     meter.fftSize = 2048;
     gain.gain.value = 0;
-    gain.connect(meter).connect(ctx.destination);
+    gain.connect(meter);
     const l = {
       id,
       nonce,
@@ -232,9 +289,23 @@ export function voiceRoom() {
       if (links.get(id) !== l) return;
       const stream = new MediaStream([e.track]);
       l.audio = new Audio();
-      l.audio.muted = true;
+      l.audio.autoplay = true;
+      l.audio.playsInline = true;
+      l.audio.hidden = true;
+      // Prefer native WebRTC playout. Where volume is read-only, use Web Audio
+      // instead so the distance curve still applies and we never play twice.
+      try {
+        l.audio.volume = 0.5;
+        l.native = l.audio.volume === 0.5;
+      } catch {
+        l.native = false;
+      }
+      l.audio.muted = !l.native;
+      if (l.native) l.audio.volume = l.level ?? 0;
+      else meter.connect(ctx.destination);
+      document.body.append(l.audio);
       l.audio.srcObject = stream;
-      l.audio.play().catch(() => {});
+      play(l);
       l.source = ctx.createMediaStreamSource(stream);
       l.source.connect(gain);
     };
@@ -338,8 +409,11 @@ export function voiceRoom() {
         l = connect(id, crypto.randomUUID().replaceAll("-", "").slice(0, 16));
         describe(l);
       }
-      if (l)
-        l.gain.gain.setTargetAtTime(voiceGain(distance), ctx.currentTime, 0.06);
+      if (l) {
+        l.level = voiceGain(distance);
+        l.gain.gain.setTargetAtTime(l.level, ctx.currentTime, 0.06);
+        if (l.native) l.audio.volume = l.level;
+      }
     }
   }
   return {
@@ -354,7 +428,11 @@ export function voiceRoom() {
       return { voice: !!ctx, signal };
     },
     speaking(id) {
-      return sample(links.get(id));
+      const l = links.get(id);
+      return (
+        !!l &&
+        (sample(l) || (l.level > 0.01 && performance.now() - l.received < 450))
+      );
     },
   };
 }
