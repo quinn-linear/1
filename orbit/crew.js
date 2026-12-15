@@ -197,6 +197,7 @@ export function crew(scene, pose) {
       if (!s.ready) {
         s.ready = true;
         s.spawn(slot);
+        void voice.requestPermission();
       }
       for (const [id, a] of peers)
         if (!players.some((p) => p.slot === id && p.name === a.name)) {

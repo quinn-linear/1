@@ -50,6 +50,10 @@ export function voiceRoom() {
       status();
       return;
     }
+    return requestMic();
+  }
+  async function requestMic() {
+    if (!ctx || pending || track) return;
     const attempt = ++generation;
     pending = true;
     status();
@@ -62,8 +66,8 @@ export function voiceRoom() {
         },
       });
       const mic = stream.getAudioTracks()[0];
-      if (attempt !== generation) {
-        mic.stop();
+      if (attempt !== generation || document.hidden) {
+        stream.getTracks().forEach((t) => t.stop());
         return;
       }
       track = mic;
@@ -72,7 +76,7 @@ export function voiceRoom() {
       for (const l of links.values())
         l.tx?.sender.replaceTrack(track).catch(() => drop(l));
     } catch {
-      failed = true;
+      if (attempt === generation) failed = true;
     } finally {
       if (attempt === generation) {
         pending = false;
@@ -245,6 +249,7 @@ export function voiceRoom() {
   }
   return {
     start,
+    requestPermission: requestMic,
     stop,
     reset,
     update,
