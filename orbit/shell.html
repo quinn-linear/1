@@ -213,12 +213,164 @@
         padding: 10px;
       }
     }
+    body {
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    input {
+      user-select: text;
+      font-size: 16px;
+    }
+    header,
+    footer,
+    #goal,
+    #reticle {
+      pointer-events: none;
+    }
+    header button {
+      pointer-events: auto;
+    }
+    #fps {
+      color: #a7afc3;
+      letter-spacing: 0;
+    }
+    #map {
+      border-radius: 16px;
+      background: #0b0c15d9;
+    }
+    #reticle {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      height: 5px;
+      width: 5px;
+      border-radius: 50%;
+      background: white;
+      box-shadow: 0 0 3px #000;
+    }
+    #goal {
+      background: #11121cd9;
+      border: 1px solid #ffffff20;
+      border-radius: 12px;
+      padding: 12px 17px;
+    }
+    #call {
+      min-height: 48px;
+    }
+    dialog {
+      max-height: 90dvh;
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+    dialog section button {
+      min-height: 46px;
+    }
+    body:has(dialog[open]) :is(#call, #touch, #reticle, #goal, #map, footer) {
+      display: none;
+    }
+    #view {
+      touch-action: none;
+    }
+    @media (max-width: 760px), (pointer: coarse) {
+      header {
+        padding: 9px 12px;
+      }
+      header button {
+        min-height: 44px;
+      }
+      #goal {
+        top: 66px;
+        left: 12px;
+        padding: 6px 10px;
+        max-width: 60vw;
+      }
+      #goal span,
+      #goal small {
+        display: none;
+      }
+      #goal strong {
+        font-size: 14px;
+      }
+      #map {
+        width: clamp(75px, 21vw, 108px);
+        top: 68px;
+        right: 12px;
+        bottom: auto;
+      }
+      #call {
+        font-size: 14px;
+        bottom: max(30px, env(safe-area-inset-bottom));
+        right: max(18px, env(safe-area-inset-right));
+        left: auto;
+        transform: none;
+        padding: 12px 18px;
+        border-radius: 28px;
+      }
+      #touch {
+        width: clamp(106px, 29vmin, 145px);
+        aspect-ratio: 1;
+        left: max(20px, env(safe-area-inset-left));
+        bottom: max(24px, env(safe-area-inset-bottom));
+        background: #0c0f1c88;
+        box-shadow: inset 0 0 22px #95a1ff2b;
+        border: 1px solid #cad3ff77;
+        border-radius: 50%;
+        align-items: center;
+        justify-content: center;
+        touch-action: none;
+      }
+      #thumb {
+        width: 40%;
+        aspect-ratio: 1;
+        background: #e0e4ffbd;
+        border-radius: 50%;
+        box-shadow: 0 0 16px #858cec99;
+        pointer-events: none;
+      }
+      dialog {
+        padding: 20px;
+      }
+      dialog h1 {
+        font-size: 26px;
+      }
+      .intro h1 {
+        font-size: 36px;
+      }
+      #fps {
+        font-size: 10px;
+      }
+    }
+    @media (max-height: 480px) {
+      dialog {
+        padding: 12px 18px;
+      }
+      dialog h1,
+      .intro h1 {
+        font-size: 22px;
+        margin: 4px 0;
+      }
+      dialog p {
+        margin: 5px 0;
+        font-size: 13px;
+      }
+      section {
+        gap: 4px;
+      }
+      #map {
+        width: 74px;
+      }
+      #touch {
+        width: 100px;
+      }
+    }
   </style>
   <body>
     <header>
       <i></i><b>Linear　/　Orbit</b>
       <div id="score"></div>
-      <button id="music">♫ Off</button><button id="route">Map · M</button>
+      <small id="fps"></small> <button id="music">♫ Off</button
+      ><button id="route">Map · M</button>
     </header>
     <div id="goal"></div>
     <canvas id="map" width="156" height="156"></canvas
@@ -227,10 +379,8 @@
       W A S D　Move　 /　 Drag or ← →　Look　 /　 Shift　Boost　 /　
       E　Interact　 /　 M　Map
     </footer>
-    <div id="touch">
-      <button data-k="a">◀</button><button data-k="w">↑</button
-      ><button data-k="s">↓</button><button data-k="d">▶</button>
-    </div>
+    <div id="touch" aria-label="Movement joystick"><div id="thumb"></div></div>
+    <div id="reticle"></div>
     <dialog id="panel"></dialog>
   </body>
 </html>

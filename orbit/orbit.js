@@ -309,14 +309,22 @@ function navigate(i) {
 function map() {
   show(
     "Navigation / Choose a station",
-    "Arena map",
-    "Select a station to face it, or jump straight to its practice console.",
+    "Workspace directory",
+    "Follow a route on the floor plan or travel straight to a room.",
     world.gates
       .map(({ name }, i) => [
         (done.has(i) ? "✓ " : "0" + (i + 1) + "  ") + name,
         () =>
           show("Station 0" + (i + 1), name, missions[i][1], [
-            ["Face station", () => navigate(i)],
+            ["Follow route", () => navigate(i)],
+            [
+              "Travel to room",
+              () => {
+                target = i;
+                world.travel(i);
+                leave();
+              },
+            ],
             ["Open practice console", () => begin(i)],
           ]),
       ])
@@ -457,7 +465,7 @@ function start(sound) {
 show(
   "Linear  /  Training grounds",
   "Orbit",
-  "I’m your Linear Agent. Power eight gates to get Aurora ready for launch. Walk toward the light, then press E. Use Map to jump to any lesson.<br><br>Local simulation · No workspace changes",
+  "Explore Aurora’s workspace. Walk through the board, visit Workbench and complete eight missions.<br><br>Move with WASD or the left stick. Drag to look around. Press E or tap Open near a display.<br><br>Offline practice · No workspace changes",
   [
     ["Enter with music　↗", () => start(true), true],
     ["Enter quietly", () => start(false)],
@@ -469,11 +477,12 @@ let last = 0,
 addEventListener("resize", () => (frozen = false));
 function frame(ms) {
   if (panel.open && frozen) {
+    last = 0;
     requestAnimationFrame(frame);
     return;
   }
   frozen = panel.open;
-  let dt = Math.min(0.08, (ms - last) / 1000);
+  let dt = last ? (ms - last) / 1000 : 0;
   last = ms;
   near = world.tick(ms / 1000, dt, panel.open, target, done);
   if (started) {
@@ -481,7 +490,8 @@ function frame(ms) {
       target = world.gates.findIndex((_, i) => !done.has(i));
     let p = world.gates[target].g.position,
       d = Math.hypot(world.pos.x - p.x, world.pos.z - p.z);
-    $("score").textContent = done.size + "/8　" + points + " XP";
+    let score = done.size + "/8　" + points + " XP";
+    if ($("score").textContent !== score) $("score").textContent = score;
     let heading =
       done.size === 8
         ? "Launch check"
@@ -494,15 +504,17 @@ function frame(ms) {
         "</strong><span>" +
         (done.size === 8
           ? "All routes online"
-          : "Follow the white radar dot · Map for fast travel") +
+          : "Follow the violet route · Map for fast travel") +
         "</span>";
     }
-    call.textContent =
+    let action =
       near >= 0
         ? "E　" + (done.has(near) ? "Replay " : "Open ") + missions[near][0]
         : done.size === 8
           ? "E　Launch check"
           : "E　Face " + missions[target][0];
+    if (matchMedia("(pointer:coarse)").matches) action = action.slice(2);
+    if (call.textContent !== action) call.textContent = action;
   }
   requestAnimationFrame(frame);
 }

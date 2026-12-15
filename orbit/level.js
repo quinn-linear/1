@@ -1,0 +1,368 @@
+import * as T from "three";
+import { rooms, colors, screen, placard } from "./displays.js";
+export function level(scene, names) {
+  const walls = [],
+    parts = [],
+    geo = new T.BoxGeometry(),
+    transform = new T.Object3D();
+  function box(x, y, z, w, h, d, color, solid = false) {
+    parts.push([x, y, z, w, h, d, color]);
+    if (solid)
+      walls.push([
+        x - w / 2 - 0.32,
+        x + w / 2 + 0.32,
+        z - d / 2 - 0.32,
+        z + d / 2 + 0.32,
+      ]);
+  }
+  function panel(x, y, z, w, h, angle, map) {
+    let o = new T.Mesh(
+      new T.PlaneGeometry(w, h),
+      new T.MeshBasicMaterial({ map }),
+    );
+    o.position.set(x, y, z);
+    o.rotation.y = angle;
+    scene.add(o);
+    return o;
+  }
+  // Each fourteen-metre bay has a six-metre opening into its neighbours.
+  function wall(x, z, side, length, outer) {
+    let beam = (y, w, h, d, col, solid = false) =>
+      box(x, y, z, side ? d : w, h, side ? w : d, col, solid);
+    beam(3.75, length, 7.5, 0.48, "#232532", true);
+    beam(0.29, length, 0.55, 0.66, "#11131a");
+    beam(0.56, length, 0.038, 0.68, "#808cbb");
+    beam(6.75, length, 0.12, 0.65, "#545971");
+    for (let n = -length / 2 + 0.4; n < length / 2; n += 1.4)
+      box(
+        x + (side ? 0 : n),
+        3.7,
+        z + (side ? n : 0),
+        side ? 0.52 : 0.032,
+        6,
+        side ? 0.032 : 0.52,
+        "#10111b",
+      );
+    if (outer) beam(6.4, length, 0.08, 0.69, "#acbcff");
+  }
+  for (let k of [-14, 0, 14])
+    for (let n of [-21, 21]) {
+      wall(n, k, true, 14, true);
+      wall(k, n, false, 14, true);
+    }
+  for (let k of [-14, 0, 14])
+    for (let n of [-7, 7])
+      for (let s of [-1, 1]) {
+        wall(n, k + s * 5, true, 4);
+        wall(k + s * 5, n, false, 4);
+        for (let side of [false, true]) {
+          let x = side ? n : k + s * 3,
+            z = side ? k + s * 3 : n;
+          box(x, 3, z, 0.72, 6, 0.72, "#393c51");
+          box(x, 2.6, z, 0.77, 4.65, 0.77, "#191c2b");
+          box(x, 2.8, z, 0.79, 3.8, 0.79, "#6e75a2");
+          box(x, 2.8, z, 0.8, 3.62, 0.8, "#292d40");
+          box(x, 5.7, z, side ? 0.8 : 6.5, 1.4, side ? 6.5 : 0.8, "#1b1c29");
+        }
+      }
+  const floor = document.createElement("canvas");
+  floor.width = floor.height = 512;
+  let c = floor.getContext("2d");
+  c.fillStyle = "#191b25";
+  c.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 7; i++)
+    for (let j = 0; j < 7; j++) {
+      c.fillStyle = (i + j) % 2 ? "#272936" : "#242632";
+      c.fillRect((i * 512) / 7 + 1, (j * 512) / 7 + 1, 71, 71);
+    }
+  let gr = c.createRadialGradient(256, 256, 0, 256, 256, 300);
+  gr.addColorStop(0, "#949adb45");
+  gr.addColorStop(1, "#07081290");
+  c.fillStyle = gr;
+  c.fillRect(0, 0, 512, 512);
+  let tex = new T.CanvasTexture(floor);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = T.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  tex.anisotropy = 2;
+  let ground = panel(0, 0, 0, 42, 42, 0, tex);
+  ground.rotation.x = -Math.PI / 2;
+  box(0, 7.7, 0, 42, 0.3, 42, "#10121e");
+  for (let a of [-14, 0, 14])
+    for (let b of [-14, 0, 14]) {
+      for (let s of [-1, 1]) {
+        box(a + s * 4, 7.2, b, 0.65, 0.56, 14, "#32364b");
+        box(a + s * 4, 6.9, b, 0.26, 0.05, 11, "#c9d4ff");
+        box(a, 6.78, b + s * 4, 13, 0.28, 0.42, "#393d51");
+        for (let i = -5; i <= 5; i++)
+          box(a + i, 7.39, b + s * 3, 0.08, 0.21, 6, "#454963");
+      }
+      for (let s of [-1, 1])
+        for (let j = -5; j <= 5; j++) {
+          box(a + s * 2.75, 0.009, b + j, 0.042, 0.015, 0.78, "#69718d");
+          box(a + j, 0.009, b + s * 2.75, 0.78, 0.015, 0.042, "#69718d");
+        }
+    }
+  const gates = rooms.map(([a, b], i) => {
+    let x = a * 14,
+      z = b * 14,
+      dx = b ? 0 : -a,
+      dz = -b,
+      angle = Math.atan2(dx, dz),
+      color = colors[i],
+      name = names[i];
+    function local(u, y, v, w, h, d, col, solid = false) {
+      box(
+        x + dz * u + dx * v,
+        y,
+        z - dx * u + dz * v,
+        dx ? d : w,
+        h,
+        dx ? w : d,
+        col,
+        solid,
+      );
+    }
+    function display(u, y, v, w, h, map) {
+      return panel(
+        x + dz * u + dx * v,
+        y,
+        z - dx * u + dz * v,
+        w,
+        h,
+        angle,
+        map,
+      );
+    }
+    local(0, 3.21, -6.27, 10.7, 6, 0.55, "#0c0d16", true);
+    local(0, 3.18, -5.97, 10.28, 5.82, 0.09, color);
+    let ui = display(0, 3.18, -5.9, 10.18, 5.72, screen(name, i));
+    for (let s of [-1, 1]) {
+      local(s * 5.7, 3, -5.9, 0.15, 5.8, 0.25, color);
+      local(s * 2, 0.017, 0, 0.044, 0.02, 13, color);
+      for (let j = 0; j < 6; j++)
+        local(s * 2.28, 0.018, j - 3, 0.31, 0.02, 0.075, color);
+    }
+    // Each bay has a landmark that reflects its workflow.
+    if (i === 1 || i === 6) {
+      for (let n = -1; n <= 1; n++) {
+        local(n * 3.45, 0.16, -2.75, 3.1, 0.32, 2, "#3f435c", true);
+        for (let j = 0; j < 2 - n; j++) {
+          local(n * 3.45, 0.55 + j * 0.66, -2.75, 2.9, 0.59, 1.62, "#303449");
+          local(n * 3.45, 0.55 + j * 0.66, -1.91, 2.9, 0.59, 0.04, "#191b26");
+          display(
+            n * 3.45,
+            0.55 + j * 0.66,
+            -1.87,
+            2.8,
+            0.525,
+            placard(
+              "WEB-" + (45 + n * 3 + j),
+              colors[n + 2],
+              ["TODO", "IN PROGRESS", "DONE"][n + 1],
+            ),
+          );
+        }
+      }
+    } else if (i === 4 || i === 5) {
+      for (let j = 0; j < 5; j++) {
+        let u = (j - 2) * 1.94;
+        local(u, 0.35 + j * 0.18, -3, 1.78, 0.7 + j * 0.36, 2, "#363a54", true);
+        local(u, 0.72 + j * 0.36, -3, 1.8, 0.05, 2, color);
+        display(
+          u,
+          0.41 + j * 0.36,
+          -1.98,
+          1.74,
+          0.326,
+          placard(["Plan", "Build", "Beta", "Review", "Ship"][j], color),
+        );
+      }
+    } else {
+      for (let s of [-1, 1])
+        for (let j = 0; j < 3; j++) {
+          let u = s * 4.2,
+            v = -2 + j * 2;
+          local(u, 0.51, v, 2.2, 1, 1.26, "#10131e", true);
+          local(u, 1.04, v, 2.28, 0.075, 1.32, color);
+          local(u, 1.45, v, 2.16, 0.78, 0.14, "#30344a");
+          display(
+            u,
+            1.45,
+            v + 0.08,
+            2.1,
+            0.39,
+            placard(
+              [
+                "✧  Chat",
+                "WEB-42",
+                "Incoming",
+                "Mina",
+                "Cycle",
+                "Beta",
+                "View",
+                "+24   −6",
+              ][i],
+              color,
+              "0" + (j + 1) + "    /    AURORA",
+            ),
+          );
+        }
+    }
+    let badge = display(
+      0,
+      4.36,
+      5.8,
+      5.7,
+      1.07,
+      placard("0" + (i + 1) + "   " + name, color, "AURORA    /    WEB"),
+    );
+    let g = new T.Group();
+    g.position.set(x, 0, z);
+    return { g, name, ui, badge, angle, complete: false };
+  });
+  // Suspended directory at the entrance; backlit mullions frame the main sightline.
+  for (let sign of [-1, 1]) {
+    box(sign * 4.8, 2.55, -3, 0.28, 5.1, 0.45, "#787fa1", true);
+    box(sign * 4.8, 2.55, -2.75, 0.08, 4.9, 0.02, "#d6daff");
+    panel(
+      sign * 4.75,
+      2.5,
+      -2.38,
+      3.46,
+      1.95,
+      -sign * 0.42,
+      screen(sign < 0 ? "Issues" : "Views", sign < 0 ? 1 : 6),
+    );
+    box(sign * 4.8, 1, -3, 3.2, 0.14, 1, "#525973", true);
+    box(sign * 4.8, 0.92, -3, 3.2, 0.04, 1, "#afaaff");
+    panel(
+      sign * 4.55,
+      4,
+      -2.44,
+      3.16,
+      0.59,
+      -sign * 0.42,
+      placard(
+        sign < 0 ? "←  Triage" : "Views  →",
+        "#d5dbff",
+        sign < 0 ? "ISSUES    /    MY ISSUES" : "PROJECTS    /    CODE",
+      ),
+    );
+  }
+  // Static face lighting and spatial batches keep hidden wings out of the draw list.
+  let shades = [];
+  for (let j = 0; j < geo.attributes.normal.count; j++) {
+    let n = new T.Vector3().fromBufferAttribute(geo.attributes.normal, j),
+      l = 0.52 + 0.54 * Math.max(0, n.dot(new T.Vector3(-0.36, 0.8, 0.48)));
+    shades.push(l * 0.93, l * 0.96, l * 1.18);
+  }
+  geo.setAttribute("color", new T.Float32BufferAttribute(shades, 3));
+  let material = new T.MeshBasicMaterial({ vertexColors: true }),
+    batches = new Map();
+  for (let piece of parts) {
+    let id = Math.round(piece[0] / 10) * 10 + Math.round(piece[2] / 10);
+    if (!batches.has(id)) batches.set(id, []);
+    batches.get(id).push(piece);
+  }
+  for (let batch of batches.values()) {
+    let blocks = new T.InstancedMesh(geo, material, batch.length);
+    batch.forEach(([x, y, z, w, h, d, color], i) => {
+      transform.position.set(x, y, z);
+      transform.scale.set(w, h, d);
+      transform.updateMatrix();
+      blocks.setMatrixAt(i, transform.matrix);
+      blocks.setColorAt(i, new T.Color(color));
+    });
+    scene.add(blocks);
+  }
+  // Bake contact shadows and soft, elongated screen reflections once.
+  const atlas = document.createElement("canvas");
+  atlas.width = atlas.height = 2048;
+  const paint = atlas.getContext("2d");
+  for (let a = 0; a < 3; a++)
+    for (let b = 0; b < 3; b++)
+      paint.drawImage(floor, (a * 2048) / 3, (b * 2048) / 3, 684, 684);
+  paint.translate(1024, 1024);
+  paint.scale(2048 / 42, 2048 / 42);
+  function pool(x, z, w, h, color) {
+    paint.save();
+    paint.translate(x, z);
+    paint.scale(w, h);
+    let g = paint.createRadialGradient(0, 0, 0, 0, 0, 1);
+    g.addColorStop(0, color);
+    g.addColorStop(1, "transparent");
+    paint.fillStyle = g;
+    paint.fillRect(-1, -1, 2, 2);
+    paint.restore();
+  }
+  for (let [l, r, t, b] of walls)
+    pool(
+      (l + r) / 2,
+      (t + b) / 2,
+      (r - l) * 0.78 + 0.5,
+      (b - t) * 0.78 + 0.5,
+      "#00000aec",
+    );
+  paint.globalCompositeOperation = "lighter";
+  for (let [i, { g, angle }] of gates.entries()) {
+    let { x, z } = g.position;
+    paint.save();
+    paint.translate(x, z);
+    paint.rotate(angle);
+    pool(0, -5, 6.6, 7, colors[i] + "55");
+    for (let s of [-1, 1]) {
+      pool(s * 2, 0, 0.69, 8, colors[i] + "44");
+      pool(s * 2, 0, 0.12, 7, colors[i] + "77");
+    }
+    paint.restore();
+  }
+  for (let s of [-1, 1]) {
+    pool(s * 4.8, -2.7, 2.7, 5, "#8185fe5a");
+    pool(s * 2.75, -6.5, 0.65, 4, "#acaaff88");
+    pool(s * 2.75, -6.5, 0.135, 4, "#acaaff77");
+  }
+  tex.image = atlas;
+  tex.repeat.set(1, 1);
+  tex.needsUpdate = true;
+  const marker = new T.Group();
+  function piece(geometry, color, x, y, z) {
+    let mesh = new T.Mesh(geometry, new T.MeshBasicMaterial({ color }));
+    mesh.position.set(x, y, z);
+    marker.add(mesh);
+    return mesh;
+  }
+  piece(new T.IcosahedronGeometry(0.32, 1), "#b6b5ff", 0, 0, 0);
+  let mask = piece(new T.SphereGeometry(0.3, 18, 12), "#131329", 0, 0, 0.108);
+  mask.scale.set(1, 0.59, 0.86);
+  for (let x of [-0.097, 0.097])
+    piece(new T.CapsuleGeometry(0.024, 0.061, 4, 8), "#a6fff4", x, 0, 0.35);
+  piece(
+    new T.TorusGeometry(0.36, 0.012, 6, 40),
+    "#a69eff",
+    0,
+    -0.23,
+    0,
+  ).rotation.x = 1.46;
+  scene.add(marker);
+  function update(t, target, done) {
+    marker.position.copy(gates[target].g.position);
+    marker.position.y = 1.44 + 0.11 * Math.sin(t * 2);
+    marker.rotation.y = gates[target].angle + Math.sin(t) * 0.32;
+    marker.visible = done.size < 8;
+    for (let i of done) {
+      let g = gates[i];
+      if (!g || g.complete) continue;
+      g.complete = true;
+      g.ui.material.map.dispose();
+      g.ui.material.map = screen(g.name, i, true);
+      g.badge.material.map.dispose();
+      g.badge.material.map = placard(
+        "✓   " + g.name,
+        "#75efbd",
+        "WORKFLOW COMPLETE",
+      );
+    }
+  }
+  return { gates, walls, update };
+}
