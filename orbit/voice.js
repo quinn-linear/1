@@ -233,7 +233,9 @@ export function voiceRoom() {
     outbox.clear();
     mute();
   }
+  let servers = [];
   function stop() {
+    servers = [];
     reset();
     clearInterval(monitor);
     info.hidden = true;
@@ -262,7 +264,16 @@ export function voiceRoom() {
   }
   function connect(id, nonce, answering = false) {
     const pc = new RTCPeerConnection({
-      iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+      iceServers: servers.length
+        ? servers
+        : [
+            {
+              urls: [
+                "stun:stun.l.google.com:19302",
+                "stun:stun.cloudflare.com:3478",
+              ],
+            },
+          ],
     });
     const tx = answering
         ? null
@@ -329,7 +340,9 @@ export function voiceRoom() {
         l.tx.direction = "sendrecv";
         if (track) await l.tx.sender.replaceTrack(track);
       }
-      await pc.setLocalDescription();
+      await pc.setLocalDescription(
+        offer ? await pc.createAnswer() : await pc.createOffer(),
+      );
       // Send one complete description rather than polling Redis per ICE candidate.
       if (pc.iceGatheringState !== "complete")
         await new Promise((resolve) => {
@@ -345,6 +358,7 @@ export function voiceRoom() {
       // the newest message per pair, so a delayed poll still sees every address.
       const publish = () => {
         if (links.get(id) !== l || pc.connectionState === "connected") return;
+        l.retryAt = performance.now() + 1800;
         outbox.set(id, {
           to: id,
           type: pc.localDescription.type,
@@ -410,6 +424,23 @@ export function voiceRoom() {
         describe(l);
       }
       if (l) {
+        // Lost polls can consume an offer or answer before the peer receives it.
+        if (
+          l.retryAt &&
+          performance.now() >= l.retryAt &&
+          l.pc.connectionState !== "connected" &&
+          !outbox.has(id)
+        ) {
+          const local = l.pc.localDescription;
+          if (local)
+            outbox.set(id, {
+              to: id,
+              nonce: l.nonce,
+              type: local.type,
+              sdp: local.sdp,
+            });
+          l.retryAt = performance.now() + 2000;
+        }
         l.level = voiceGain(distance);
         l.gain.gain.setTargetAtTime(l.level, ctx.currentTime, 0.06);
         if (l.native) l.audio.volume = l.level;
@@ -418,6 +449,9 @@ export function voiceRoom() {
   }
   return {
     start,
+    configure(list) {
+      servers = Array.isArray(list) ? list : [];
+    },
     requestPermission: requestMic,
     stop,
     reset,

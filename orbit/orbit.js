@@ -297,7 +297,7 @@ function lobby() {
   show(
     "Orbit / Shared lounge",
     "Join the room",
-    `Up to 8 players on this deployment. <b>Joining turns on your mic if access is allowed.</b> Nearby players can hear you immediately. Press V to mute, or decline and keep playing. Voice uses direct peer connections. Missions stay personal.<br><br><label>Display name<input id="pilot" maxlength="20" placeholder="Guest" autocomplete="off"></label>`,
+    `Up to 8 players on this deployment. <b>Joining turns on your mic if access is allowed.</b> Nearby players can hear you immediately. Press V to mute, or decline and keep playing. Voice connects directly or through a relay. Missions stay personal.<br><br><label>Display name<input id="pilot" maxlength="20" placeholder="Guest" autocomplete="off"></label>`,
     [
       [
         "Join room　↗",

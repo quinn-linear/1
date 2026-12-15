@@ -32,6 +32,13 @@ if ARGV[2] ~= 'leave' then
   end
   room[id] = p
 end
+-- Limit relay issuance per deployment, after admission, never on a full room.
+local relay = false
+if room[id] and room[id].voice and ARGV[4] == '1' then
+  local quota = KEYS[1] .. ':turn:' .. math.floor(now/60)
+  if redis.call('INCR',quota) <= 16 then relay = true end
+  redis.call('EXPIRE',quota,65)
+end
 local messages = {}
 if room[id] and room[id].mail then
   for _,other in pairs(room) do
@@ -45,7 +52,7 @@ local players = {}
 for key,p in pairs(room) do
   if key ~= id then p.expires = nil; p.mail = nil; table.insert(players,p) end
 end
-return cjson.encode({slot=slot,players=players,messages=messages,peer=string.sub(id,1,24)})`;
+return cjson.encode({slot=slot,players=players,messages=messages,relay=relay,peer=string.sub(id,1,24)})`;
 
 export async function POST(request: Request) {
   const fail = (status: number) => new Response(null, { status });
@@ -92,6 +99,14 @@ export async function POST(request: Request) {
       process.env.VERCEL_URL ||
       new URL(request.url).host);
   const id = createHash("sha256").update(body.key).digest("hex");
+  const keyId = process.env.TURN_KEY_ID;
+  const secret = process.env.TURN_KEY_API_TOKEN;
+  // Only opt in on protected previews. Never issue relay access on the public site.
+  const relay =
+    process.env.VERCEL_ENV === "preview" &&
+    body.relay === true &&
+    keyId &&
+    secret;
   const pose = body.leave
     ? "leave"
     : JSON.stringify({
@@ -126,6 +141,7 @@ export async function POST(request: Request) {
               nonce: signal.nonce,
             })
           : "",
+        relay ? "1" : "0",
       ]),
       signal: AbortSignal.timeout(3500),
     });
@@ -133,6 +149,34 @@ export async function POST(request: Request) {
     const { result } = await reply.json();
     if (result === "full") return fail(409);
     const state = JSON.parse(result);
+    if (state.relay && relay) {
+      try {
+        const response = await fetch(
+          "https://rtc.live.cloudflare.com/v1/turn/keys/" +
+            encodeURIComponent(keyId!) +
+            "/credentials/generate-ice-servers",
+          {
+            method: "POST",
+            cache: "no-store",
+            headers: {
+              Authorization: "Bearer " + secret,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ ttl: 3600 }),
+            signal: AbortSignal.timeout(1600),
+          },
+        );
+        if (response.ok) {
+          const { iceServers } = await response.json();
+          const list = Array.isArray(iceServers) ? iceServers : [iceServers];
+          if (list.length && list.every((s) => s?.urls))
+            state.iceServers = list;
+        }
+      } catch {
+        /* Direct connections and room admission stay available. */
+      }
+    }
+    delete state.relay;
     if (!Array.isArray(state.messages)) state.messages = [];
     if (!Array.isArray(state.players)) state.players = [];
     return Response.json(state, { headers: { "Cache-Control": "no-store" } });

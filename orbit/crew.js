@@ -200,7 +200,13 @@ export function crew(scene, pose) {
       body: JSON.stringify(
         leave
           ? { key: s.key, leave: true }
-          : { key: s.key, name: s.name, ...pose(), ...voice.packet() },
+          : {
+              key: s.key,
+              name: s.name,
+              relay: !s.ready,
+              ...pose(),
+              ...voice.packet(),
+            },
       ),
       keepalive: leave,
       signal: leave ? undefined : AbortSignal.timeout(5500),
@@ -233,9 +239,11 @@ export function crew(scene, pose) {
         return msg;
       }
       if (!response.ok) throw Error();
-      const { slot, players, peer, messages } = await response.json();
+      const { slot, players, peer, messages, iceServers } =
+        await response.json();
       if (session !== s) return;
       if (!s.ready) {
+        voice.configure(iceServers);
         s.ready = true;
         s.spawn(slot);
         void voice.requestPermission();
