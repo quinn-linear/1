@@ -1,10 +1,10 @@
 import { course, medal, routes } from "./current.mjs";
-import { film, swim, stories } from "./ocean.js";
+import { film, swim, stories, opening, prologue } from "./ocean.js";
 export function voyage(audio, exit) {
   const $ = (id) => document.getElementById(id),
     dialog = $("voyage"),
     canvas = $("water"),
-    c = canvas.getContext("2d"),
+    c = canvas.getContext("2d", { alpha: false }),
     calm = matchMedia("(prefers-reduced-motion: reduce)");
   let w,
     h,
@@ -22,7 +22,9 @@ export function voyage(audio, exit) {
     dx = 0,
     dy = 0,
     request;
-  let redraw = true;
+  let redraw = true,
+    pixelBudget = 1150,
+    late = 0;
   const keys = new Set();
   function clear() {
     keys.clear();
@@ -33,7 +35,7 @@ export function voyage(audio, exit) {
     redraw = true;
     w = dialog.clientWidth;
     h = dialog.clientHeight;
-    const k = Math.min(1.5, devicePixelRatio, 1350 / Math.max(w, h));
+    const k = Math.min(1.5, devicePixelRatio, pixelBudget / Math.max(w, h));
     canvas.width = w * k;
     canvas.height = h * k;
     c.setTransform(k, 0, 0, k, 0, 0);
@@ -78,7 +80,9 @@ export function voyage(audio, exit) {
       request = requestAnimationFrame(frame);
     }
   }
+  let shot = -1;
   function story(i, next) {
+    shot = -1;
     index = i;
     after = next;
     misses = 0;
@@ -90,7 +94,7 @@ export function voyage(audio, exit) {
       calm.matches ? "Continue" : "Skip ›",
     );
     if (calm.matches) $("caption").textContent = stories[i].slice(1).join(" ");
-    audio.bloom(i + 1, 0.5);
+    if (i !== 0) audio.bloom(i + 1, 0.5);
   }
   function ready() {
     s = course(index);
@@ -99,8 +103,9 @@ export function voyage(audio, exit) {
       "ready",
       routes[index],
       "Drag or use arrows. Aim the white sight through rings. Follow gold arrows. Catch " +
-        Math.ceil(s.gates.length / 2) +
-        " rings and reach the reef before time runs out.",
+        s.required +
+        " rings and reach the reef before time runs out." +
+        (s.hazards.length ? " Dodge red urchins or lose speed." : ""),
       "Swim →",
     );
   }
@@ -136,6 +141,16 @@ export function voyage(audio, exit) {
   };
   $("action").onclick = () => {
     audio.unlock();
+    if (
+      stage === "story" &&
+      index === 0 &&
+      calm.matches &&
+      shot < prologue.length - 1
+    ) {
+      age = (shot + 1) * 4.6 + 0.01;
+      redraw = true;
+      return;
+    }
     if (stage === "story" || stage === "won") complete();
     else if (stage === "lost") ready();
     else if (stage === "ready" || stage === "paused") set("swim", "", "", "");
@@ -184,8 +199,22 @@ export function voyage(audio, exit) {
     if (!redraw && stage !== "swim" && (stage !== "story" || calm.matches))
       return;
     redraw = false;
-    age += dt;
+    if (!(calm.matches && stage === "story")) age += dt;
     if (stage === "story") {
+      if (index === 0) {
+        const current = Math.min(prologue.length - 1, Math.floor(age / 4.6));
+        if (current !== shot) {
+          shot = current;
+          $("storyTitle").textContent = prologue[shot][0];
+          $("caption").textContent = prologue[shot][1];
+          if (calm.matches)
+            $("action").textContent = shot === 4 ? "Play" : "Next ›";
+          audio.cue(shot);
+        }
+        opening(c, w, h, shot, calm.matches ? 0.6 : (age / 4.6) % 1);
+        if (age >= prologue.length * 4.6 && !calm.matches) complete();
+        return;
+      }
       if (
         !calm.matches &&
         age > 3.2 &&
@@ -199,7 +228,14 @@ export function voyage(audio, exit) {
       return;
     }
     if (stage === "swim") {
-      remaining += dt;
+      // Reduce raster cost after repeated missed frames, never change physics.
+      late = dt > 0.025 ? late + 2 : Math.max(0, late - 1);
+      if (late >= 10 && pixelBudget > 860) {
+        pixelBudget = Math.max(860, pixelBudget - 145);
+        late = 0;
+        resize();
+      }
+      remaining += Math.min(0.2, dt);
       const count = s.hits;
       while (remaining >= 1 / 60 && !s.done) {
         s.step(
@@ -223,10 +259,12 @@ export function voyage(audio, exit) {
           misses++;
           set(
             "lost",
-            s.z >= s.length ? "More rings needed" : "Caught in the tide",
+            s.z >= s.length && s.hits < s.required
+              ? "More rings needed"
+              : "Caught in the tide",
             s.hits +
               " of " +
-              Math.ceil(s.gates.length / 2) +
+              s.required +
               " required rings · " +
               Math.min(100, Math.floor((s.z / s.length) * 100)) +
               "% crossed. " +
@@ -244,7 +282,7 @@ export function voyage(audio, exit) {
       "s  ·  " +
       s.hits +
       "/" +
-      Math.ceil(s.gates.length / 2) +
+      s.required +
       " needed · " +
       Math.round(s.speed) +
       " m/s";
