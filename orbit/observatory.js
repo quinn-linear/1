@@ -1,3 +1,4 @@
+import { exterior } from "./exterior.js";
 import * as T from "three";
 import { placard } from "./displays.js";
 const tau = Math.PI * 2;
@@ -9,94 +10,6 @@ function canvas(w, h, paint) {
   let tex = new T.CanvasTexture(a);
   tex.colorSpace = T.SRGBColorSpace;
   return tex;
-}
-function space() {
-  return canvas(2048, 1024, (c) => {
-    c.fillStyle = "#02030c";
-    c.fillRect(0, 0, 2048, 1024);
-    let seed = 1729;
-    function rand() {
-      seed = (seed * 16807) % 2147483647;
-      return seed / 2147483647;
-    }
-    function mist(x, y, r, col) {
-      let g = c.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, col);
-      g.addColorStop(1, "transparent");
-      c.fillStyle = g;
-      c.fillRect(x - r, y - r, 2 * r, 2 * r);
-    }
-    for (let i = 0; i < 250; i++) {
-      let x = rand() * 2048;
-      mist(
-        x,
-        870 - x * 0.36 + rand() * 220 - 110,
-        rand() * 240 + 65,
-        i % 3 ? "#405ccb16" : "#ba5df322",
-      );
-    }
-    for (let i = 0; i < 6700; i++) {
-      let x = rand() * 2048,
-        y = rand() * 1024,
-        r = rand() ** 6 * 2 + 0.45;
-      if (r > 2.36) mist(x, y, 11, "#92bcffac");
-      c.fillStyle = i % 3 ? "#e0ecff" : "#97acff";
-      c.fillRect(x, y, r, r);
-    }
-    function planet(x, y, r, col, ring) {
-      c.save();
-      c.translate(x, y);
-      c.rotate(-0.31);
-      function arc(start) {
-        for (let i = 0; i < 62; i++) {
-          c.strokeStyle = "rgba(221,215,255," + rand() * 0.48 + ")";
-          c.lineWidth = Math.max(1, r * 0.009);
-          c.beginPath();
-          c.ellipse(
-            0,
-            0,
-            r * (1.29 + i * 0.011),
-            r * (0.24 + i * 0.002),
-            0,
-            start,
-            start + Math.PI,
-          );
-          c.stroke();
-        }
-      }
-      if (ring) arc(Math.PI);
-      mist(0, 0, r * 1.22, col);
-      c.save();
-      c.beginPath();
-      c.arc(0, 0, r, 0, tau);
-      c.clip();
-      let g = c.createRadialGradient(
-        -r * 0.7,
-        -r * 0.68,
-        0,
-        -r * 0.57,
-        -r * 0.68,
-        r * 1.58,
-      );
-      g.addColorStop(0, "#fff7ec");
-      g.addColorStop(0.21, col);
-      g.addColorStop(0.56, "#343460");
-      g.addColorStop(0.68, "#09091d");
-      g.addColorStop(1, "#02030b");
-      c.fillStyle = g;
-      c.fillRect(-r, -r, r * 2, r * 2);
-      for (let i = 0; i < 180; i++) {
-        c.fillStyle = "rgba(220,204,255," + rand() * 0.057 + ")";
-        c.fillRect(-r, (rand() * 2 - 1) * r, 2 * r, rand() * r * 0.038);
-      }
-      c.restore();
-      if (ring) arc(0);
-      c.restore();
-    }
-    planet(1250, 436, 293, "#af89ff", true);
-    planet(345, 298, 90, "#6bccff", false);
-    planet(1710, 800, 53, "#ff9560", false);
-  });
 }
 function print(n) {
   return canvas(640, 920, (c) => {
@@ -178,8 +91,7 @@ export function observatory(scene, box, panel, walls) {
     r.rotation.x = Math.PI / 2;
     r.position.y = 0.04;
   }
-  let sky = panel(20.57, 3.7, 14, 12.6, 6.25, -Math.PI / 2, space());
-  sky.material.fog = false;
+  const moveSky = exterior(scene);
   for (let z of [7.65, 10.1, 17.9, 20.35])
     box(20.46, 3.7, z, 0.19, 6.6, 0.135, "#545978");
   for (let y of [0.56, 6.87]) box(20.38, y, 14, 0.22, 0.13, 12.8, "#bcc8ff");
@@ -233,9 +145,83 @@ export function observatory(scene, box, panel, walls) {
   }
   let engine = new T.Group();
   scene.add(engine);
-  engine.position.set(18.2, 3.1, 18.1);
-  engine.rotation.y = -2.4;
-  walls.push([16.25, 20.2, 16.15, 20.1]);
+  engine.position.set(-30.5, 3.35, 14);
+  engine.rotation.y = Math.PI / 2;
+  walls.push([-33.45, -27.65, 11.1, 16.9]);
+  // Anchored machine bed and overhead return manifold.
+  for (let h of [0.18, 0.46, 6.53, 6.85]) {
+    box(-30.5, h, 14, 5.8, 0.3, 6.4, "#303548");
+    box(-27.56, h, 14, 0.1, 0.055, 6.12, "#ffb679");
+  }
+  const indicators = [];
+  for (let s of [-1, 1]) {
+    for (let j = 0; j < 4; j++) {
+      let x = -26.7 - j * 1.86,
+        z = 14 + s * 5.65;
+      box(x, 3.5, z, 1.66, 7, 1.58, "#242735", true);
+      box(x, 3.45, z - s * 0.82, 1.48, 5.86, 0.14, "#0e1019");
+      for (let k = 0; k < 12; k++)
+        box(
+          x,
+          1.15 + k * 0.39,
+          z - s * 0.93,
+          1.21,
+          0.18,
+          0.12,
+          k % 4 ? "#393f56" : "#6d799e",
+        );
+      let led = mesh(
+        scene,
+        new T.BoxGeometry(1.28, 0.13, 0.14),
+        basic(0x687492),
+        x,
+        5.98,
+        z - s * 0.96,
+      );
+      indicators.push(led);
+      box(x, 6.66, 14, 0.19, 0.25, 10.2, "#444c65");
+    }
+    for (let j = 0; j < 3; j++) {
+      let z = 14 + s * (1.32 + j * 0.25);
+      box(-23, 0.037, z, 9, 0.065, 0.15, "#343c5c");
+      box(-23, 0.077, z, 9, 0.025, 0.043, j === 1 ? "#ffc27a" : "#91baff");
+      box(-30.5, 3.5, 14 + s * (2.65 + j * 0.23), 0.43, 6.85, 0.16, "#636c89");
+    }
+    for (let k = 0; k < 15; k++)
+      box(-21.4 - k * 0.43, 0.025, 14 + s * 2.2, 0.25, 0.035, 0.26, "#868fac");
+    for (let j = 0; j < 3; j++) {
+      let curve = new T.CatmullRomCurve3([
+        new T.Vector3(-24 - j * 0.4, 0.1, 14 + s * (1.32 + j * 0.25)),
+        new T.Vector3(-27.4, 0.22, 14 + s * (1.32 + j * 0.25)),
+        new T.Vector3(-28, 1.2, 14 + s * 2.38),
+        new T.Vector3(-30.5, 3.4, 14 + s * 2.56),
+        new T.Vector3(-31.5, 5.9, 14 + s * 2.64),
+        new T.Vector3(-31 - j, 6.45, 14 + s * 5.6),
+      ]);
+      mesh(
+        scene,
+        new T.TubeGeometry(curve, 36, 0.083, 8, false),
+        basic([0x687694, 0xffad62, 0xa6ceff][j]),
+      );
+    }
+  }
+  for (let j = 0; j < 3; j++) {
+    let race = ring(
+      engine,
+      2.52 + j * 0.12,
+      0.047,
+      j === 1 ? 0xc2ccff : 0x566380,
+    );
+    race.position.z = -0.6 - j * 0.15;
+  }
+  let pulses = new T.InstancedMesh(
+      new T.BoxGeometry(0.38, 0.08, 0.12),
+      basic(0xffe7b5),
+      16,
+    ),
+    cursor = new T.Object3D();
+  pulses.frustumCulled = false;
+  scene.add(pulses);
   let core = mesh(engine, new T.IcosahedronGeometry(0.78, 3), basic(0xffd17c)),
     heat = halo(engine, 0xff730e, 6);
   heat.position.z = 0.92;
@@ -281,19 +267,33 @@ export function observatory(scene, box, panel, walls) {
       );
     }
   panel(
-    16.55,
-    0.83,
-    16.45,
-    3.3,
-    0.62,
-    -2.4,
-    placard("Sun Engine", "#ffc48f", "ORBIT    /    POWER CORE"),
+    -27.44,
+    6.32,
+    14,
+    4.6,
+    0.86,
+    Math.PI / 2,
+    placard("Sync Engine", "#ffd19d", "WEB    /    CHANGE STREAM"),
   );
   return function animate(t, count, cam) {
     clock.value = t;
     morph.value = T.MathUtils.smoothstep(Math.sin(t * 0.68), -0.45, 0.48);
     orb.lookAt(cam);
-    engine.visible = cam.x > 3 && cam.z > 3;
+    moveSky(t, cam);
+    engine.visible = cam.x < -7 && cam.z > 3;
+    for (let [j, led] of indicators.entries())
+      led.material.color.setHex(j < count ? 0x64ffca : 0x65739a);
+    for (let j = 0; j < 16; j++) {
+      let d = (t * (1.5 + count * 0.16) + j * 1.14) % 9;
+      cursor.position.set(
+        -18.5 - (j < 8 ? d : 9 - d),
+        0.12,
+        14 + (j < 8 ? -1 : 1) * 1.57,
+      );
+      cursor.updateMatrix();
+      pulses.setMatrixAt(j, cursor.matrix);
+    }
+    pulses.instanceMatrix.needsUpdate = true;
     aura.material.opacity = 0.92 - morph.value * 0.77;
     heat.material.opacity = 0.34 + count * 0.075 + 0.05 * Math.sin(t * 3);
     core.scale.setScalar(0.8 + count * 0.04 + 0.035 * Math.sin(t * 4));

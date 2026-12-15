@@ -1,3 +1,4 @@
+import { terrace } from "./cinema.js";
 import { height } from "./observatory.js";
 import * as T from "three";
 import { level } from "./level.js";
@@ -8,11 +9,11 @@ export function arena(names) {
       powerPreference: "high-performance",
     }),
     scene = new T.Scene(),
-    cam = new T.PerspectiveCamera(70, 1, 0.06, 66),
+    cam = new T.PerspectiveCamera(70, 1, 0.06, 320),
     cv = renderer.domElement;
   cv.id = "view";
   document.body.append(cv);
-  scene.background = new T.Color("#171926");
+  scene.background = new T.Color("#03040d");
   scene.fog = new T.FogExp2("#242942", 0.024);
   let { gates, walls, update } = level(scene, names),
     pos = cam.position;
@@ -151,7 +152,8 @@ export function arena(names) {
       ]) {
         let id = u * 100 + v;
         if (
-          Math.abs(u) > 20 ||
+          u < -38 ||
+          u > 20 ||
           Math.abs(v) > 20 ||
           seen.has(id) ||
           blocked(u, v) ||
@@ -186,8 +188,8 @@ export function arena(names) {
     let c = radar;
     c.clearRect(0, 0, 156, 156);
     c.save();
-    c.translate(78, 78);
-    c.scale(3.42, 3.42);
+    c.translate(100, 78);
+    c.scale(2.48, 2.48);
     c.fillStyle = "#555a74";
     for (let [l, r, t, b] of walls) c.fillRect(l, t, r - l, b - t);
     c.strokeStyle = "#aca8ff";
@@ -262,7 +264,7 @@ export function arena(names) {
       if (!blocked(pos.x, z)) pos.z = z;
     }
     if (!paused) {
-      let ground = height(pos.x, pos.z) + 1.66;
+      let ground = height(pos.x, pos.z) + terrace(pos.x, pos.z) + 1.66;
       vertical -= 16 * dt;
       pos.y += vertical * dt;
       if (pos.y <= ground) {
@@ -305,14 +307,19 @@ export function arena(names) {
     reset();
     vertical = 0;
     grounded = true;
-    if (place === 0) {
+    if (place === 3) {
+      pos.set(-26, 1.66 + terrace(-26, -14), -14);
+      yaw = -Math.PI / 2;
+      pitch = 0.15;
+    } else if (place === 0) {
       pos.set(0, 1.66, 5.65);
       yaw = 0;
       pitch = 0.29;
     } else {
       pos.set(14, 3.01, 12);
-      yaw = place === 1 ? Math.PI / 2 : 2.54;
-      pitch = place === 1 ? 0.09 : 0;
+      if (place === 2) pos.set(-21.6, 1.66, 14);
+      yaw = place === 1 ? Math.PI / 2 : -Math.PI / 2;
+      pitch = place === 1 ? 0.055 : 0.22;
     }
   }
   vista(0);

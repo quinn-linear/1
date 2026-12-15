@@ -1,9 +1,11 @@
+import { cinema } from "./cinema.js";
+import { architecture, glass } from "./materials.js";
 import { observatory } from "./observatory.js";
 import * as T from "three";
 import { rooms, colors, screen, placard } from "./displays.js";
 export function level(scene, names) {
-  const walls = [],
-    parts = [],
+  const { slab, walls } = architecture(scene);
+  const parts = [],
     geo = new T.BoxGeometry(),
     transform = new T.Object3D();
   function box(x, y, z, w, h, d, color, solid = false) {
@@ -30,7 +32,7 @@ export function level(scene, names) {
   function wall(x, z, side, length, outer) {
     let beam = (y, w, h, d, col, solid = false) =>
       box(x, y, z, side ? d : w, h, side ? w : d, col, solid);
-    beam(3.75, length, 7.5, 0.48, "#232532", true);
+    slab(x, z, side, length);
     beam(0.29, length, 0.55, 0.66, "#11131a");
     beam(0.56, length, 0.038, 0.68, "#808cbb");
     beam(6.75, length, 0.12, 0.65, "#545971");
@@ -48,7 +50,30 @@ export function level(scene, names) {
   }
   for (let k of [-14, 0, 14])
     for (let n of [-21, 21]) {
-      wall(n, k, true, 14, true);
+      if (k === -14 && n === -21) cinema(box, panel, walls);
+      else if (k !== 14) wall(n, k, true, 14, true);
+      else if (n > 0) {
+        walls.push([20.28, 21.5, 6.5, 21.5]);
+        for (let z of [7.3, 20.7]) box(21, 3.75, z, 0.65, 7.5, 0.67, "#222632");
+        for (let y of [0.25, 7.25])
+          box(21, y, 14, 0.7, y < 1 ? 0.64 : 0.85, 14, "#232532");
+      } else {
+        for (let z of [9, 19]) wall(-21, z, true, 4);
+        wall(-35, 14, true, 14, true);
+        for (let z of [7, 21]) wall(-28, z, false, 14, true);
+        box(-28, -0.16, 14, 14, 0.32, 14, "#191c29");
+        box(-28, 7.7, 14, 14, 0.3, 14, "#111421");
+        box(-21, 6.45, 14, 0.65, 2.2, 6, "#202431");
+        panel(
+          -20.62,
+          5.98,
+          14,
+          5.5,
+          1.03,
+          Math.PI / 2,
+          placard("Sync Engine", "#a8baff", "WEST   /   REPLICATION HALL"),
+        );
+      }
       wall(k, n, false, 14, true);
     }
   for (let k of [-14, 0, 14])
@@ -91,13 +116,6 @@ export function level(scene, names) {
   box(0, 7.7, 0, 42, 0.3, 42, "#10121e");
   for (let a of [-14, 0, 14])
     for (let b of [-14, 0, 14]) {
-      for (let s of [-1, 1]) {
-        box(a + s * 4, 7.2, b, 0.65, 0.56, 14, "#32364b");
-        box(a + s * 4, 6.9, b, 0.26, 0.05, 11, "#c9d4ff");
-        box(a, 6.78, b + s * 4, 13, 0.28, 0.42, "#393d51");
-        for (let i = -5; i <= 5; i++)
-          box(a + i, 7.39, b + s * 3, 0.08, 0.21, 6, "#454963");
-      }
       for (let s of [-1, 1])
         for (let j = -5; j <= 5; j++) {
           box(a + s * 2.75, 0.009, b + j, 0.042, 0.015, 0.78, "#69718d");
@@ -150,14 +168,14 @@ export function level(scene, names) {
       for (let n = -1; n <= 1; n++) {
         local(n * 3.45, 0.16, -2.75, 3.1, 0.32, 2, "#3f435c", true);
         for (let j = 0; j < 2 - n; j++) {
-          local(n * 3.45, 0.55 + j * 0.66, -2.75, 2.9, 0.59, 1.62, "#303449");
-          local(n * 3.45, 0.55 + j * 0.66, -1.91, 2.9, 0.59, 0.04, "#191b26");
+          local(n * 3.45, 0.42 + j * 0.34, -2.75, 2.9, 0.31, 1.62, "#303449");
+          local(n * 3.45, 0.42 + j * 0.34, -1.91, 2.9, 0.31, 0.04, "#191b26");
           display(
             n * 3.45,
-            0.55 + j * 0.66,
+            0.42 + j * 0.34,
             -1.87,
             2.8,
-            0.525,
+            0.3,
             placard(
               "WEB-" + (45 + n * 3 + j),
               colors[n + 2],
@@ -168,7 +186,7 @@ export function level(scene, names) {
       }
     } else if (i === 4 || i === 5) {
       for (let j = 0; j < 5; j++) {
-        let u = (j - 2) * 1.94 + (i === 5 ? 2.5 : 0);
+        let u = (j - 2) * 1.94;
         local(u, 0.35 + j * 0.18, -3, 1.78, 0.7 + j * 0.36, 2, "#363a54", true);
         local(u, 0.72 + j * 0.36, -3, 1.8, 0.05, 2, color);
         display(
@@ -183,6 +201,7 @@ export function level(scene, names) {
     } else {
       for (let s of [-1, 1])
         for (let j = 0; j < 3; j++) {
+          if (i === 3 && s === 1 && j === 1) continue;
           let u = s * 4.2,
             v = -2 + j * 2;
           local(u, 0.51, v, 2.2, 1, 1.26, "#10131e", true);
@@ -327,6 +346,7 @@ export function level(scene, names) {
   tex.image = atlas;
   tex.repeat.set(1, 1);
   tex.needsUpdate = true;
+  glass(ground, tex);
   const marker = new T.Group();
   function piece(geometry, color, x, y, z) {
     let mesh = new T.Mesh(geometry, new T.MeshBasicMaterial({ color }));

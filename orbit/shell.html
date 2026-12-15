@@ -444,6 +444,101 @@
         touch-action: none;
       }
     }
+    .lab {
+      background: #17181c;
+      border: 1px solid #37383e;
+      border-radius: 13px;
+      box-shadow: 0 24px 96px #000a;
+      padding: 20px;
+      font-size: 14px;
+    }
+    .lab h1 {
+      font-size: 23px;
+      letter-spacing: -0.5px;
+      font-weight: 560;
+      margin: 15px 0 6px;
+    }
+    .lab p {
+      margin: 5px 0 18px;
+      color: #aaabb4;
+    }
+    .lab small {
+      color: #a7a9b4;
+      letter-spacing: 0;
+      text-transform: none;
+      font: 13px system-ui;
+    }
+    .lab button:not(.selected, .primary),
+    .lab select,
+    .lab textarea,
+    .lab input,
+    .lab .record {
+      background: #202126;
+      border-color: #34353a;
+      border-radius: 7px;
+    }
+    .lab button:not(.primary):hover {
+      background: #303137;
+    }
+    .lab button.primary {
+      background: #5e65cf;
+      border-radius: 7px;
+      text-align: center;
+    }
+    .lab section {
+      border-top: 1px solid #34353b;
+      padding-top: 14px;
+    }
+    .lab #exit {
+      line-height: 22px;
+    }
+    .lab button:focus-visible {
+      outline: 2px solid #8c94f6;
+    }
+    .lab .record {
+      font-weight: 500;
+    }
+    .lab label {
+      margin-top: 6px;
+    }
+    .lab .selected {
+      background: #343650;
+    }
+    .lab .drop {
+      color: #c6c9df;
+    }
+    .lab .pair {
+      gap: 12px;
+    }
+    @media (max-height: 500px) {
+      .lab {
+        padding: 12px 18px;
+      }
+      .lab h1 {
+        margin: 5px 0;
+      }
+      .lab p {
+        margin-bottom: 7px;
+      }
+    }
+    .screening {
+      width: min(94vw, 1200px);
+      padding: 14px;
+      background: #08090b;
+    }
+    .screening h1 {
+      font-size: 20px;
+    }
+    .screening iframe {
+      width: 100%;
+      aspect-ratio: 16/9;
+      max-height: 65dvh;
+      border: none;
+    }
+    .screening a {
+      color: #bec7ff;
+      padding: 7px;
+    }
   </style>
   <body>
     <header>

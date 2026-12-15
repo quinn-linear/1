@@ -1,3 +1,4 @@
+import { inCinema, programme } from "./cinema.js";
 import { missions, lab } from "./labs.js";
 import { club } from "./club.js";
 import { arena } from "./world.js";
@@ -50,6 +51,7 @@ function show(tag, title, body, actions, closable = true) {
 }
 function leave() {
   current = -1;
+  panel.querySelector("iframe")?.remove();
   panel.close();
 }
 panel.oncancel = (e) => {
@@ -69,7 +71,8 @@ function map() {
     [
       ["◉   Central orb", () => visit(0)],
       ["◌   Observation deck", () => visit(1)],
-      ["☀   Sun Engine", () => visit(2)],
+      ["⇄   Sync Engine", () => visit(2)],
+      ["▶   Cinema", () => visit(3)],
     ].concat(
       world.gates
         .map(({ name }, i) => [
@@ -103,7 +106,12 @@ function begin(i) {
   current = i;
   mistakes = 0;
   let m = missions[i];
-  show("Linear Agent   /   Practice", m[0], m[1], []);
+  show(
+    "Aurora  /  Web  /  " + (i === 7 ? "Workbench" : "Practice"),
+    m[0],
+    m[1],
+    [],
+  );
   panel.className = "lab";
   lab(i, panel.querySelector("section"), finish, () => mistakes++);
   panel.scrollTop = 0;
@@ -140,12 +148,13 @@ function finish() {
       () => (nextGate < 0 ? begin(8) : navigate(nextGate)),
       true,
     ],
-    ["Sun Engine · " + done.size + " / 8", () => visit(2)],
+    ["Sync Engine · " + done.size + " / 8", () => visit(2)],
     ["Explore freely", leave],
   ]);
   return;
 }
 function interact() {
+  if (inCinema(world.pos.x, world.pos.z)) return programme(show, panel, music);
   if (near >= 0) begin(near);
   else if (done.size === 8) begin(8);
   else navigate(target);
@@ -174,7 +183,7 @@ function start(sound) {
 show(
   "Linear  /  Training grounds",
   "Orbit",
-  "Explore Aurora’s workspace. Walk through the board, visit Workbench and complete eight missions.<br><br>Move with WASD or the left stick. Drag to look around. Space or ↑ jumps. Use Map for the space window and Sun Engine.<br><br>Offline practice · No workspace changes",
+  "Explore Aurora’s workspace. Walk through the board, visit Workbench and complete eight missions.<br><br>Move with WASD or the left stick. Drag to look around. Space or ↑ jumps. Use Map for the space window and Sync Engine.<br><br>Offline practice · No workspace changes",
   [
     ["Enter with music　↗", () => start(true), true],
     ["Enter quietly", () => start(false)],
@@ -201,8 +210,10 @@ function frame(ms) {
       d = Math.hypot(world.pos.x - p.x, world.pos.z - p.z);
     let score = done.size + "/8　" + points + " XP";
     if ($("score").textContent !== score) $("score").textContent = score;
-    let heading =
-      done.size === 8
+    const cinema = inCinema(world.pos.x, world.pos.z);
+    let heading = cinema
+      ? "Orbit Cinema"
+      : done.size === 8
         ? "Launch check"
         : missions[target][0] + "　" + Math.round(d) + " m";
     if ($("goal").dataset.h !== heading) {
@@ -213,11 +224,14 @@ function frame(ms) {
         "</strong><span>" +
         (done.size === 8
           ? "All routes online"
-          : "Follow the violet route · Map for fast travel") +
+          : cinema
+            ? "Screen 01 · Choose a film"
+            : "Follow the violet route · Map for fast travel") +
         "</span>";
     }
-    let action =
-      near >= 0
+    let action = cinema
+      ? "E　Now showing"
+      : near >= 0
         ? "E　" + (done.has(near) ? "Replay " : "Open ") + missions[near][0]
         : done.size === 8
           ? "E　Launch check"
