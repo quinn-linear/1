@@ -9,3 +9,5 @@ On touch screens, steer with the left stick, drag to look and tap ↑ to jump. T
 Cinema: extract the package and run python3 launch.py (Windows: py launch.py) from the extracted folder. This starts a loopback-only server for Orbit.html and opens the game. Keep it running until finished; Ctrl+C stops it. Alternatively serve Orbit.html from an HTTP(S) static site. Select Map → Cinema → Now showing. YouTube requires internet access and embedding permission. Opening the HTML directly still supports the rest of the game.
 
 Library: Map → Library, then E to browse or aim at a book cover and press E to open it. Reading notes work offline. Original posts require internet.
+
+The repository production build generates public/orbit.html from the same standalone source. Use /orbit.html on a Vercel preview; access follows the existing deployment protection settings.

@@ -164,7 +164,55 @@ export function level(scene, names) {
         local(s * 2.28, 0.018, j - 3, 0.31, 0.02, 0.075, color);
     }
     craft.bay(i, x, z, angle, color);
-    if (i === 1 || i === 6) {
+    if (i === 0) {
+      for (let s of [-1, 1]) {
+        local(s * 2.95, 0.6, -1.8, 3.87, 1.2, 2.48, null, true);
+        display(
+          s * 2.95,
+          0.62,
+          -0.49,
+          2.32,
+          0.435,
+          placard(
+            s < 0 ? "01   Assembly" : "02   Assembly",
+            color,
+            "WORKBENCH   /   LIVE",
+          ),
+        );
+      }
+    } else if (i === 2) {
+      local(0, 0.51, -2, 10.8, 1, 1, null, true);
+      local(2.85, 0.51, -2, 4.6, 1, 4.16, null, true);
+      for (let j = 0; j < 3; j++)
+        display(
+          3.37 + 0.62 * j,
+          2.28,
+          -2 + (j - 1) * 1.65 + 0.47,
+          1.51,
+          0.283,
+          placard(
+            ["Accept", "Duplicate", "Snooze"][j],
+            ["#65dabe", "#ffb861", "#9f9aff"][j],
+            "TRIAGE   /   0" + (j + 1),
+          ),
+        );
+    } else if (i === 6) {
+      for (let j = 0; j < 3; j++) {
+        local((j - 1) * 3.04, 0.4, -2.55, 2.78, 0.8, 1.72, null, true);
+        display(
+          (j - 1) * 3.04,
+          2.96,
+          -2.55,
+          2.56,
+          0.48,
+          placard(
+            ["All issues", "My issues", "Active"][j],
+            color,
+            "FILTERED VIEW",
+          ),
+        );
+      }
+    } else if (i === 1) {
       for (let n = -1; n <= 1; n++) {
         local(n * 3.45, 0.16, -2.75, 3.1, 0.32, 2, null, true);
         for (let j = 0; j < 2 - n; j++) {
@@ -275,7 +323,7 @@ export function level(scene, names) {
     );
   }
   const warm = interiors(scene, craft);
-  const showDetails = craft.finish();
+  const detail = craft.finish();
   let shades = [];
   for (let j = 0; j < geo.attributes.normal.count; j++) {
     let n = new T.Vector3().fromBufferAttribute(geo.attributes.normal, j),
@@ -414,10 +462,12 @@ export function level(scene, names) {
   function update(t, target, done, pos) {
     animate(t, done.size, pos);
     warm(pos);
-    showDetails(pos);
+    detail(pos);
+
     for (let gate of gates) gate.run(t, pos);
     marker.position.copy(gates[target].g.position);
-    marker.position.y = 1.78 + 0.09 * Math.sin(t * 2);
+    marker.position.y =
+      (target === 2 || target === 6 ? 3.62 : 1.78) + 0.09 * Math.sin(t * 2);
     marker.position.x += 0.74 * Math.cos(gates[target].angle);
     marker.position.z -= 0.74 * Math.sin(gates[target].angle);
     marker.lookAt(pos);

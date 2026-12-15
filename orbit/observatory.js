@@ -129,6 +129,7 @@ export function observatory(scene, box, panel, walls) {
     lip.position.set(14, h, 12);
   }
   let engine = new T.Group();
+  engine.userData.exhibit = true;
   scene.add(engine);
   const drive = turbine(engine);
   engine.position.set(-30.5, 3.35, 14);
@@ -266,7 +267,7 @@ export function observatory(scene, box, panel, walls) {
     morph.value = T.MathUtils.smoothstep(Math.sin(t * 0.68), -0.45, 0.48);
     orb.lookAt(cam);
     moveSky(t, cam);
-    engine.visible = cam.x < -7 && cam.z > 3;
+
     drive(t, count);
     for (let [j, led] of indicators.entries())
       led.material.color.setHex(j < count ? 0x64ffca : 0x65739a);

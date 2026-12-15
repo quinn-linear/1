@@ -1,3 +1,4 @@
+import { factory } from "./factory.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -26,7 +27,9 @@ function assembly(parent, x, y, z) {
   }
   const bar = (x, y, z, w, h, d, c, rz = 0) =>
     add(
-      new RoundedBoxGeometry(w, h, d, 1, Math.min(w, h, d) * 0.21),
+      Math.min(w, h, d) < 0.08
+        ? new T.BoxGeometry(w, h, d)
+        : new RoundedBoxGeometry(w, h, d, 1, Math.min(w, h, d) * 0.21),
       c,
       x,
       y,
@@ -36,9 +39,9 @@ function assembly(parent, x, y, z) {
       rz,
     );
   const ball = (x, y, z, r, c) =>
-    add(new T.SphereGeometry(r, 14, 10), c, x, y, z);
+    add(new T.SphereGeometry(r, 10, 7), c, x, y, z);
   const ring = (r, t, c, z = 0, rx = 0, ry = 0) =>
-    add(new T.TorusGeometry(r, t, 7, 48), c, 0, 0, z, rx, ry);
+    add(new T.TorusGeometry(r, t, 5, 36), c, 0, 0, z, rx, ry);
   function tube(points, r, c) {
     let path = new T.CatmullRomCurve3(points.map((p) => new T.Vector3(...p)));
     add(
@@ -59,241 +62,164 @@ function assembly(parent, x, y, z) {
 export function exhibit(scene, i, x, z, angle, accent) {
   let base = new T.Group();
   scene.add(base);
+  base.userData.exhibit = true;
   base.position.set(x, 0, z);
   base.rotation.y = angle;
   const motion = [];
-  for (let side of [-1, 1]) {
-    let unit = new T.Group();
-    base.add(unit);
-    unit.position.set(
-      side * (i === 1 || i === 6 ? 3.46 : i === 4 || i === 5 ? 3.87 : 4.2),
-      [2.12, 1.9, 2.1, 2.2, 2.95, 2.95, 2.16, 2.14][i],
-      i === 1 || i === 6 ? -2.6 : i === 4 || i === 5 ? -3 : -1.87,
-    );
-    unit.rotation.y = -side * 0.32;
-    let a = assembly(unit, 0, 0, 0);
-    let { bar, ball, ring, tube } = a;
-    if (i === 0) {
-      // three articulated links, tendon and two-finger gripper
-      bar(0, 0.34, 0, 0.54, 0.32, 0.44, ink);
-      ball(0, 0.52, 0, 0.21, alloy);
-      bar(-0.29, 0.89, 0, 0.29, 1.07, 0.26, porcelain, 0.65);
-      tube(
-        [
-          [0.18, 0.42, -0.1],
-          [0.04, 0.96, -0.23],
-          [-0.5, 1.44, -0.17],
-          [-0.84, 1.2, 0.03],
-        ],
-        0.043,
-        accent,
+  factory(base, i, assembly, motion);
+  if (![0, 2, 6].includes(i))
+    for (let side of [-1, 1]) {
+      let unit = new T.Group();
+      base.add(unit);
+      unit.position.set(
+        side * (i === 1 || i === 6 ? 3.46 : i === 4 || i === 5 ? 3.87 : 4.2),
+        [2.12, 1.9, 2.1, 2.2, 2.95, 2.95, 2.16, 2.14][i],
+        i === 1 || i === 6 ? -2.6 : i === 4 || i === 5 ? -3 : -1.87,
       );
-      ball(-0.59, 1.27, 0, 0.223, ink);
-      bar(-0.6, 1.27, 0.205, 0.19, 0.19, 0.056, accent);
-      const fore = assembly(unit, -0.59, 1.27, 0);
-      fore.bar(0.49, 0.14, 0, 1.05, 0.21, 0.27, alloy, 0.25);
-      fore.bar(0.52, 0.18, 0.14, 0.66, 0.045, 0.03, accent, 0.25);
-      fore.ball(1, 0.28, 0, 0.17, ink);
-      for (let s of [-1, 1])
-        fore.tube(
-          [
-            [1, 0.26, 0],
-            [1 + s * 0.19, 0.13, 0],
-            [1 + s * 0.135, -0.1, 0],
-          ],
-          0.041,
-          porcelain,
-        );
-      fore.ball(1, 0.025, 0, 0.09, accent);
-      let link = fore.finish();
-      motion.push(
-        (t) => (link.rotation.z = 0.25 * Math.sin(1.3 * t + side) - 0.15),
-      );
-    }
-    if (i === 1) {
-      // articulated filing carousel with index dividers
-      bar(0, -0.36, 0, 1.93, 0.12, 0.84, alloy);
-      for (let s of [-1, 1]) bar(s * 0.89, 0.16, 0, 0.085, 1.11, 0.19, alloy);
-      for (let j = 0; j < 5; j++) {
-        let f = assembly(unit, 0, -0.25, -0.27 + j * 0.134);
-        f.bar(0, 0.39, 0, 1.48, 0.8, 0.055, j === 4 ? ink : alloy);
-        f.bar(-0.51 + j * 0.245, 0.81, 0, 0.25, 0.115, 0.049, accent);
-        f.ball(-0.56, 0.54, 0.044, 0.062, accent);
-        for (let k = 0; k < 3; k++)
-          f.bar(
-            -0.04,
-            0.54 - k * 0.13,
-            0.037,
-            0.82 - k * 0.14,
-            0.033,
-            0.022,
-            porcelain,
+      unit.rotation.y = -side * 0.32;
+      let a = assembly(unit, 0, 0, 0);
+      let { bar, ball, ring, tube } = a;
+      if (i === 1) {
+        // articulated filing carousel with index dividers
+        bar(0, -0.36, 0, 1.93, 0.12, 0.84, alloy);
+        for (let s of [-1, 1]) bar(s * 0.89, 0.16, 0, 0.085, 1.11, 0.19, alloy);
+        for (let j = 0; j < 5; j++) {
+          let f = assembly(unit, 0, -0.25, -0.27 + j * 0.134);
+          f.bar(0, 0.39, 0, 1.48, 0.8, 0.055, j === 4 ? ink : alloy);
+          f.bar(-0.51 + j * 0.245, 0.81, 0, 0.25, 0.115, 0.049, accent);
+          f.ball(-0.56, 0.54, 0.044, 0.062, accent);
+          for (let k = 0; k < 3; k++)
+            f.bar(
+              -0.04,
+              0.54 - k * 0.13,
+              0.037,
+              0.82 - k * 0.14,
+              0.033,
+              0.022,
+              porcelain,
+            );
+          let leaf = f.finish();
+          motion.push(
+            (t) =>
+              (leaf.rotation.x = -0.58 + j * 0.22 + 0.12 * Math.sin(t + j)),
           );
-        let leaf = f.finish();
-        motion.push(
-          (t) => (leaf.rotation.x = -0.58 + j * 0.22 + 0.12 * Math.sin(t + j)),
-        );
-      }
-    }
-    if (i === 2) {
-      // slotted intake with a moving scanning head
-      for (let s of [-1, 1])
-        tube(
-          [
-            [s * 0.82, -0.32, 0],
-            [s * 0.82, 0.64, 0],
-            [s * 0.68, 1.2, 0],
-            [s * 0.27, 1.32, 0],
-            [0, 1.32, 0],
-          ],
-          0.072,
-          alloy,
-        );
-      bar(0, 0.62, 0, 1.09, 0.8, 0.095, porcelain);
-      for (let n = 0; n < 4; n++)
-        bar(-0.1, 0.84 - n * 0.135, 0.056, 0.68 - n * 0.08, 0.055, 0.02, ink);
-      let scanner = assembly(unit, 0, 0.5, 0.15);
-      scanner.bar(0, 0, 0, 1.7, 0.056, 0.08, "#ff9751");
-      for (let s of [-1, 1]) scanner.bar(0.8 * s, 0, 0, 0.18, 0.24, 0.38, ink);
-      let head = scanner.finish();
-      motion.push((t) => (head.position.y = 0.61 + 0.47 * Math.sin(t * 2)));
-    }
-    if (i === 3) {
-      // a mobile of people linked by curved brass arms
-      a.group.position.y = 0.87;
-      ring(1, 0.029, brass, 0, 0.55);
-      for (let n = 0; n < 5; n++) {
-        let q = (n * tau) / 5,
-          u = 0.84 * Math.cos(q),
-          v = 0.74 * Math.sin(q);
-        tube(
-          [
-            [0, 0, 0],
-            [u * 0.6, v * 0.6, 0.16],
-            [u, v, 0],
-          ],
-          0.023,
-          alloy,
-        );
-        ball(u, v, 0, 0.16, [accent, brass, porcelain][n % 3]);
-        ring(0.19, 0.026, alloy, 0, Math.PI / 2, q);
-      }
-      ball(0, 0, 0, 0.27, accent);
-      motion.push((t) => (a.group.rotation.z = t * 0.24 * side));
-    }
-    if (i === 4) {
-      // enamel chronometer, ticks and independently moving hands
-      let y = side === 1 ? 0.56 : -0.38;
-      a.group.position.y = y;
-      ring(0.81, 0.095, alloy);
-      ring(0.68, 0.025, accent);
-      a.add(
-        new T.CylinderGeometry(0.78, 0.78, 0.14, 48),
-        ink,
-        0,
-        0,
-        -0.1,
-        Math.PI / 2,
-      );
-      for (let n = 0; n < 48; n++) {
-        let q = (tau * n) / 48;
-        bar(
-          0.58 * Math.sin(q),
-          0.58 * Math.cos(q),
-          0.04,
-          0.028,
-          n % 4 ? 0.055 : 0.15,
-          0.026,
-          n % 4 ? alloy : porcelain,
-          -q,
-        );
-      }
-      for (let j = 0; j < 2; j++) {
-        let hand = assembly(unit, 0, y, 0.1 + 0.055 * j);
-        hand.bar(
-          0,
-          j ? 0.16 : 0.245,
-          0,
-          j ? 0.06 : 0.031,
-          j ? 0.32 : 0.49,
-          0.042,
-          j ? porcelain : accent,
-        );
-        hand.ball(0, 0, 0, 0.065, accent);
-        let arm = hand.finish();
-        motion.push((t) => (arm.rotation.z = -(t * (j ? 0.11 : 0.85) + j * 2)));
-      }
-    }
-    if (i === 5) {
-      // sculpted mountain contours and pennant
-      let y = side === 1 ? 0.72 : -0.58;
-      a.group.position.y = y;
-      for (let j = 0; j < 8; j++) {
-        let r = 1 - j * 0.105;
-        let pts = [];
-        for (let n = 0; n <= 28; n++) {
-          let q = (tau * n) / 28,
-            h = r * (1 + 0.16 * Math.cos(q * 3 + j * 0.26));
-          pts.push([
-            h * Math.cos(q) + j * 0.035,
-            j * 0.145 - 0.4,
-            h * Math.sin(q),
-          ]);
         }
-        tube(pts, 0.034, j === 7 ? accent : alloy);
       }
-      bar(0.25, 1, 0, 0.04, 0.92, 0.04, brass);
-      bar(0.51, 1.31, 0, 0.48, 0.27, 0.04, accent);
-      motion.push((t) => (a.group.rotation.y = 0.28 * Math.sin(t)));
-    }
-    if (i === 6) {
-      // gimballed optical assembly, focusing rings and iris
-      a.group.position.y = 0.28;
-      for (let j = 0; j < 3; j++)
-        ring(0.86 - j * 0.06, 0.053, j === 1 ? accent : alloy, -0.24 * j);
-      for (let j = 0; j < 14; j++) {
-        let q = (j * tau) / 14;
-        bar(
-          0.54 * Math.cos(q),
-          0.54 * Math.sin(q),
-          0.01,
-          0.21,
-          0.46,
-          0.079,
-          j % 2 ? alloy : ink,
-          q + 0.91,
+      if (i === 3) {
+        // a mobile of people linked by curved brass arms
+        a.group.position.y = 0.87;
+        ring(1, 0.029, brass, 0, 0.55);
+        for (let n = 0; n < 5; n++) {
+          let q = (n * tau) / 5,
+            u = 0.84 * Math.cos(q),
+            v = 0.74 * Math.sin(q);
+          tube(
+            [
+              [0, 0, 0],
+              [u * 0.6, v * 0.6, 0.16],
+              [u, v, 0],
+            ],
+            0.023,
+            alloy,
+          );
+          ball(u, v, 0, 0.16, [accent, brass, porcelain][n % 3]);
+          ring(0.19, 0.026, alloy, 0, Math.PI / 2, q);
+        }
+        ball(0, 0, 0, 0.27, accent);
+        motion.push((t) => (a.group.rotation.z = t * 0.24 * side));
+      }
+      if (i === 4) {
+        // enamel chronometer, ticks and independently moving hands
+        let y = side === 1 ? 0.56 : -0.38;
+        a.group.position.y = y;
+        ring(0.81, 0.095, alloy);
+        ring(0.68, 0.025, accent);
+        a.add(
+          new T.CylinderGeometry(0.78, 0.78, 0.14, 48),
+          ink,
+          0,
+          0,
+          -0.1,
+          Math.PI / 2,
         );
+        for (let n = 0; n < 48; n++) {
+          let q = (tau * n) / 48;
+          bar(
+            0.58 * Math.sin(q),
+            0.58 * Math.cos(q),
+            0.04,
+            0.028,
+            n % 4 ? 0.055 : 0.15,
+            0.026,
+            n % 4 ? alloy : porcelain,
+            -q,
+          );
+        }
+        for (let j = 0; j < 2; j++) {
+          let hand = assembly(unit, 0, y, 0.1 + 0.055 * j);
+          hand.bar(
+            0,
+            j ? 0.16 : 0.245,
+            0,
+            j ? 0.06 : 0.031,
+            j ? 0.32 : 0.49,
+            0.042,
+            j ? porcelain : accent,
+          );
+          hand.ball(0, 0, 0, 0.065, accent);
+          let arm = hand.finish();
+          motion.push(
+            (t) => (arm.rotation.z = -(t * (j ? 0.11 : 0.85) + j * 2)),
+          );
+        }
       }
-      ring(0.31, 0.026, accent);
-      ball(0, 0, -0.16, 0.29, "#778dec");
-      motion.push((t) => (a.group.rotation.z = t * 0.32 * side));
-    }
-    if (i === 7) {
-      // branch and merge rails with moving commits
-      for (let s of [-1, 1]) {
-        let rail = [
-          [0, 0.72, 0],
-          [s * 0.62, 1.03, 0],
-          [s * 0.62, 1.72, 0],
-          [0, 2.07, 0],
-        ];
-        tube(rail, 0.049, s === 1 ? accent : alloy);
-        let curve = new T.CatmullRomCurve3(
-            rail.map((p) => new T.Vector3(...p)),
-          ),
-          dot = assembly(unit, 0, 0, 0);
-        dot.ball(0, 0, 0, 0.127, s > 0 ? "#b2ffdb" : porcelain);
-        let node = dot.finish();
-        motion.push((t) =>
-          node.position.copy(curve.getPoint((t * 0.27 + (s + 1) * 0.24) % 1)),
-        );
+      if (i === 5) {
+        // sculpted mountain contours and pennant
+        let y = side === 1 ? 0.72 : -0.58;
+        a.group.position.y = y;
+        for (let j = 0; j < 8; j++) {
+          let r = 1 - j * 0.105;
+          let pts = [];
+          for (let n = 0; n <= 28; n++) {
+            let q = (tau * n) / 28,
+              h = r * (1 + 0.16 * Math.cos(q * 3 + j * 0.26));
+            pts.push([
+              h * Math.cos(q) + j * 0.035,
+              j * 0.145 - 0.4,
+              h * Math.sin(q),
+            ]);
+          }
+          tube(pts, 0.034, j === 7 ? accent : alloy);
+        }
+        bar(0.25, 1, 0, 0.04, 0.92, 0.04, brass);
+        bar(0.51, 1.31, 0, 0.48, 0.27, 0.04, accent);
+        motion.push((t) => (a.group.rotation.y = 0.28 * Math.sin(t)));
       }
-      for (let y of [0.72, 2.07]) ball(0, y, 0, 0.18, brass);
+      if (i === 7) {
+        // branch and merge rails with moving commits
+        for (let s of [-1, 1]) {
+          let rail = [
+            [0, 0.72, 0],
+            [s * 0.62, 1.03, 0],
+            [s * 0.62, 1.72, 0],
+            [0, 2.07, 0],
+          ];
+          tube(rail, 0.049, s === 1 ? accent : alloy);
+          let curve = new T.CatmullRomCurve3(
+              rail.map((p) => new T.Vector3(...p)),
+            ),
+            dot = assembly(unit, 0, 0, 0);
+          dot.ball(0, 0, 0, 0.127, s > 0 ? "#b2ffdb" : porcelain);
+          let node = dot.finish();
+          motion.push((t) =>
+            node.position.copy(curve.getPoint((t * 0.27 + (s + 1) * 0.24) % 1)),
+          );
+        }
+        for (let y of [0.72, 2.07]) ball(0, y, 0, 0.18, brass);
+      }
+      a.finish();
     }
-    a.finish();
-  }
   return (t, pos) => {
-    base.visible = Math.abs(pos.x - x) < 15 && Math.abs(pos.z - z) < 15;
     if (base.visible) motion.forEach((fn) => fn(t));
   };
 }
@@ -542,6 +468,6 @@ export function interiors(scene, craft) {
   fill.position.set(30, 4.7, -14);
   scene.add(fill);
   return (pos) => {
-    soft.visible = pos.x > 10 && pos.z < 0;
+    soft.visible = true;
   };
 }

@@ -1,6 +1,7 @@
 import * as T from "three";
 export function exterior(scene) {
   const space = new T.Group();
+  space.userData.window = true;
   scene.add(space);
   let seed = 9341;
   function random() {
@@ -93,7 +94,6 @@ void main(){vec3 n=normalize(N);float sun=dot(n,normalize(vec3(-.25,.59,-.84)));
   rocks.position.z = 14;
   space.add(rocks);
   return (t, cam) => {
-    space.visible = cam.x > -7 && cam.z > -5;
     rocks.position.z = 14 + Math.sin(t * 0.12) * 1.5;
     moon.position.y = 6 + 0.7 * Math.sin(t * 0.15);
     pearl.position.z = 18.8 + Math.sin(t * 0.21);

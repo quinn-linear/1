@@ -4,10 +4,10 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 export function workshop(scene) {
   const profiles = {
     round: new RoundedBoxGeometry(1, 1, 1, 1, 0.16),
-    disk: new T.CylinderGeometry(0.5, 0.5, 1, 24),
+    disk: new T.CylinderGeometry(0.5, 0.5, 1, 16),
     rod: new T.CylinderGeometry(0.5, 0.5, 1, 8),
     bell: new T.CylinderGeometry(0.27, 0.5, 1, 24),
-    ball: new T.SphereGeometry(0.5, 14, 9),
+    ball: new T.SphereGeometry(0.5, 10, 7),
     hoop: new T.TorusGeometry(0.5, 0.012, 6, 40),
     arch: new T.TorusGeometry(0.5, 0.018, 6, 32, Math.PI),
     rib: new T.TorusGeometry(0.5, 0.034, 6, 32, Math.PI),
@@ -56,13 +56,28 @@ export function workshop(scene) {
     groups.get(group).list.push([matrix, color]);
   }
   function finish() {
-    const nearby = [];
-    const matte = new T.MeshLambertMaterial(),
+    const matte = new T.MeshBasicMaterial({ vertexColors: true }),
       shine = new T.MeshBasicMaterial();
+    const baked = {};
+    for (let [key, geo] of Object.entries(profiles)) {
+      let g = geo.clone(),
+        norm = g.attributes.normal,
+        colors = [];
+      for (let i = 0; i < norm.count; i++) {
+        let l = 0.54 + 0.46 * Math.max(0, norm.getY(i)) + 0.1 * norm.getZ(i);
+        colors.push(l * 0.97, l, l * 1.1);
+      }
+      g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+      baked[key] = g;
+    }
+    const warm = new T.MeshLambertMaterial();
+    const levels = [];
     for (let { list, key, lit } of groups.values()) {
+      const library =
+        list[0][0].elements[12] > 21 && list[0][0].elements[14] < -7;
       let batch = new T.InstancedMesh(
-        profiles[key],
-        lit ? shine : matte,
+        lit || library ? profiles[key] : baked[key],
+        lit ? shine : library ? warm : matte,
         list.length,
       );
       list.forEach(([m, c], i) => {
@@ -71,12 +86,24 @@ export function workshop(scene) {
       });
       batch.computeBoundingSphere();
       scene.add(batch);
-      nearby.push(batch);
+      if (!lit && ["round", "ball", "rod", "disk", "bell"].includes(key)) {
+        const simple = key === "round" || key === "rod" ? "slat" : "rod";
+        const low = library ? profiles[simple] : baked[simple];
+        const high = batch.geometry;
+        batch.computeBoundingBox();
+        levels.push({
+          batch,
+          high,
+          low,
+          box: batch.boundingBox.clone().expandByScalar(0.3),
+        });
+      }
     }
     return (pos) => {
-      for (const batch of nearby) {
-        const { center, radius } = batch.boundingSphere;
-        batch.visible = center.distanceToSquared(pos) < (radius + 14) ** 2;
+      for (let { batch, high, low, box } of levels) {
+        let d = box.distanceToPoint(pos);
+        if (d > 13) batch.geometry = low;
+        else if (d < 11) batch.geometry = high;
       }
     };
   }
@@ -157,22 +184,14 @@ export function workshop(scene) {
         );
       part("round", s * 4.88, 0.2, -5.44, 1.86, 0.28, 1.09, steel);
     }
-    if (i === 1 || i === 6) {
+    if (i === 0 || i === 2 || i === 6) return;
+    if (i === 1) {
       for (let k = -1; k <= 1; k++) {
         let u = k * 3.45;
         part("round", u, 0.14, -2.75, 3.18, 0.28, 2.04, ink);
         for (let j = 0; j < 2 - k; j++) {
           let y = 0.42 + j * 0.34;
-          part(
-            "round",
-            u,
-            y,
-            -2.75,
-            2.97,
-            0.315,
-            1.68,
-            i === 1 ? "#414a65" : "#395364",
-          );
+          part("round", u, y, -2.75, 2.97, 0.315, 1.68, "#414a65");
           part("round", u, y, -1.912, 2.78, 0.3, 0.065, ink);
           for (let s of [-1, 1])
             part(
@@ -196,22 +215,6 @@ export function workshop(scene) {
               0.014,
               1,
               "#272d3c",
-            );
-        }
-        if (i === 6) {
-          for (let r = 0; r < 3; r++)
-            part(
-              "hoop",
-              u,
-              1.46,
-              -2.68,
-              1.16,
-              1.16,
-              1.16,
-              color,
-              Math.PI / 2,
-              0.2 * r,
-              0.36 * r,
             );
         }
       }
@@ -293,24 +296,6 @@ export function workshop(scene) {
               n === j ? color : ink,
             );
           part("disk", u + 0.8, 1.15, v + 0.39, 0.27, 0.092, 0.27, steel);
-          if (i === 0) {
-            part("hoop", u, 2.28, v, 0.85, 0.85, 0.85, color, 0, 0.23 * s);
-            part("ball", u, 2.28, v, 0.42, 0.42, 0.42, "#b8c3ed");
-          }
-          if (i === 2)
-            for (let n = 0; n < 3; n++)
-              part(
-                "round",
-                u,
-                1.94 + n * 0.1,
-                v,
-                1.2,
-                0.074,
-                0.52,
-                n === 2 ? color : edge,
-                0,
-                0.13 * n,
-              );
           if (i === 3) {
             part("ball", u, 2.36, v, 0.43, 0.43, 0.43, color);
             part("bell", u, 1.98, v, 0.81, 0.34, 0.49, color);

@@ -68,19 +68,15 @@ export function architecture(scene) {
     [2.39, 0.043, 7.35, 0xe3e5ff],
     [1.24, 0.025, 7.4, 0x888ebd],
   ]) {
-    let group = new T.InstancedMesh(
-      new T.TorusGeometry(r, t, 8, 96),
-      new T.MeshBasicMaterial({ color }),
-      9,
-    );
-    let n = 0;
+    const geo = new T.TorusGeometry(r, t, 5, 64);
+    const paint = new T.MeshBasicMaterial({ color });
     for (let x of [-14, 0, 14])
-      for (let z of [-14, 0, 14])
-        group.setMatrixAt(
-          n++,
-          new T.Matrix4().makeRotationX(Math.PI / 2).setPosition(x, y, z),
-        );
-    scene.add(group);
+      for (let z of [-14, 0, 14]) {
+        const arc = new T.Mesh(geo, paint);
+        arc.position.set(x, y, z);
+        arc.rotation.x = Math.PI / 2;
+        scene.add(arc);
+      }
   }
   return { slab, walls };
 }

@@ -1,3 +1,4 @@
+import { sightlines } from "./sightlines.js";
 import { terrace } from "./cinema.js";
 import { height } from "./observatory.js";
 import * as T from "three";
@@ -17,6 +18,7 @@ export function arena(names) {
   scene.fog = new T.FogExp2("#242942", 0.024);
   let { gates, walls, update } = level(scene, names),
     pos = cam.position;
+  const visibility = sightlines(scene);
   pos.set(0, 1.66, 4.4);
   cam.rotation.order = "YXZ";
   const $ = (id) => document.getElementById(id),
@@ -292,6 +294,7 @@ export function arena(names) {
       drawMap(target, done);
       lastMap = t;
     }
+    visibility(cam);
     update(t, target, done, pos);
     renderer.render(scene, cam);
     return near;
@@ -378,6 +381,7 @@ export function arena(names) {
         width: ((br.x - tl.x) * w) / 2 + "px",
         height: ((tl.y - br.y) * h) / 2 + "px",
       });
+      visibility(seat);
       renderer.render(scene, seat);
     }
     fit();
