@@ -1,3 +1,4 @@
+import { height } from "./observatory.js";
 import * as T from "three";
 import { level } from "./level.js";
 export function arena(names) {
@@ -174,7 +175,9 @@ export function arena(names) {
     pos.copy(gate.g.position);
     pos.x += Math.sin(gate.angle) * 4;
     pos.z += Math.cos(gate.angle) * 4;
-    pos.y = 1.66;
+    pos.y = 1.66 + height(pos.x, pos.z);
+    vertical = 0;
+    grounded = true;
     yaw = -gate.angle;
     pitch = 0;
     reset();
@@ -258,6 +261,16 @@ export function arena(names) {
       if (!blocked(x, pos.z)) pos.x = x;
       if (!blocked(pos.x, z)) pos.z = z;
     }
+    if (!paused) {
+      let ground = height(pos.x, pos.z) + 1.66;
+      vertical -= 16 * dt;
+      pos.y += vertical * dt;
+      if (pos.y <= ground) {
+        pos.y = ground;
+        vertical = 0;
+        grounded = true;
+      } else grounded = false;
+    }
     cam.rotation.set(pitch, -yaw, 0, "YXZ");
     let near = -1;
     gates.forEach(({ g }, i) => {
@@ -269,9 +282,39 @@ export function arena(names) {
       drawMap(target, done);
       lastMap = t;
     }
-    update(t, target, done);
+    update(t, target, done, pos);
     renderer.render(scene, cam);
     return near;
   }
-  return { tick, face, gates, pos, travel };
+  let vertical = 0,
+    grounded = true;
+  function jump() {
+    if (grounded && !$("panel").open) {
+      vertical = 6.2;
+      grounded = false;
+    }
+  }
+  $("jump").onpointerdown = jump;
+  addEventListener("keydown", (e) => {
+    if (e.code === "Space" && !e.repeat && !$("panel").open) {
+      e.preventDefault();
+      jump();
+    }
+  });
+  function vista(place) {
+    reset();
+    vertical = 0;
+    grounded = true;
+    if (place === 0) {
+      pos.set(0, 1.66, 5.65);
+      yaw = 0;
+      pitch = 0.29;
+    } else {
+      pos.set(14, 3.01, 12);
+      yaw = place === 1 ? Math.PI / 2 : 2.54;
+      pitch = place === 1 ? 0.09 : 0;
+    }
+  }
+  vista(0);
+  return { tick, face, gates, pos, travel, vista };
 }

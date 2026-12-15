@@ -1,3 +1,4 @@
+import { observatory } from "./observatory.js";
 import * as T from "three";
 import { rooms, colors, screen, placard } from "./displays.js";
 export function level(scene, names) {
@@ -103,6 +104,7 @@ export function level(scene, names) {
           box(a + j, 0.009, b + s * 2.75, 0.78, 0.015, 0.042, "#69718d");
         }
     }
+  const animate = observatory(scene, box, panel, walls);
   const gates = rooms.map(([a, b], i) => {
     let x = a * 14,
       z = b * 14,
@@ -166,7 +168,7 @@ export function level(scene, names) {
       }
     } else if (i === 4 || i === 5) {
       for (let j = 0; j < 5; j++) {
-        let u = (j - 2) * 1.94;
+        let u = (j - 2) * 1.94 + (i === 5 ? 2.5 : 0);
         local(u, 0.35 + j * 0.18, -3, 1.78, 0.7 + j * 0.36, 2, "#363a54", true);
         local(u, 0.72 + j * 0.36, -3, 1.8, 0.05, 2, color);
         display(
@@ -345,7 +347,8 @@ export function level(scene, names) {
     0,
   ).rotation.x = 1.46;
   scene.add(marker);
-  function update(t, target, done) {
+  function update(t, target, done, pos) {
+    animate(t, done.size, pos);
     marker.position.copy(gates[target].g.position);
     marker.position.y = 1.44 + 0.11 * Math.sin(t * 2);
     marker.rotation.y = gates[target].angle + Math.sin(t) * 0.32;
