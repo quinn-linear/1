@@ -110,6 +110,24 @@ canvas {
   touch-action: none;
   cursor: crosshair;
 }
+#echo:not(:empty) {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  border-radius: 20px;
+  background: #021c30dd;
+  color: #ffe1a3;
+  white-space: nowrap;
+  pointer-events: none;
+  font: 600 13px system-ui;
+}
+@media (pointer: coarse), (max-width: 1050px), (max-aspect-ratio: 6/5) {
+  .focused #echo:not(:empty) {
+    bottom: calc(var(--bottom) + 43px);
+  }
+}
 #reward {
   position: absolute;
   top: 9%;
@@ -639,35 +657,102 @@ textarea {
   background: #041828bf;
   color: white;
 }
+#focusHint {
+  display: none;
+}
 body.focused {
   padding: 0;
   max-width: none;
+  min-height: 100dvh;
   justify-content: center;
+  overflow: hidden;
+  background: radial-gradient(ellipse at center, #0a3544, #020f19 85%);
 }
-.focused :is(header, footer, .info, .mode, #date) {
+.focused :is(h1, footer, .info, .mode, #date) {
   display: none;
 }
-.focused main {
-  display: flex;
+.focused header {
+  display: contents;
+}
+.focused nav {
+  position: fixed;
+  z-index: 1;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--rail);
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
+}
+.focused nav button {
+  padding: 10px 8px;
+  font-size: 13px;
+  min-height: 40px;
+  width: min(132px, 94%);
+}
+.focused nav #restart {
+  position: static;
+}
+.focused #home {
+  order: -1;
+}
+.focused #expand {
+  position: static;
+  font: 500 13px system-ui;
+  width: min(132px, 94%);
+  height: auto;
+  background: #103040;
+  color: #bffff2;
+}
+.focused {
+  --board: min(100dvh, calc(100vw - 268px));
+  --rail: calc((100vw - var(--board)) / 2);
+}
+.focused main {
+  display: grid;
+  grid-template-columns: var(--rail) var(--board) var(--rail);
+  grid-template-rows: auto auto;
+  gap: 0;
   margin: 0;
+  align-items: center;
+}
+.focused #focusHint {
+  display: block;
+  grid-area: 1/1;
+  align-self: end;
+  color: var(--mint);
+  padding: 10px;
+  text-align: center;
+  font-size: 11px;
 }
 .focused .stats {
   display: flex;
-  justify-content: space-around;
+  grid-area: 2/1;
+  align-self: start;
   align-items: center;
-  width: min(98vw, 800px);
-  gap: 3px;
+  flex-direction: column;
+  gap: clamp(5px, 2vh, 20px);
+  text-align: center;
+}
+.focused .tank {
+  grid-area: 1/2/3/3;
+  width: 100%;
+  border-radius: 2%;
+  box-shadow: none;
 }
 .focused :is(strong, b) {
   font: 22px system-ui;
+  font-variant-numeric: tabular-nums;
 }
 .focused small {
   font-size: 10px;
 }
-.focused .tank {
-  width: min(100vw, calc(100svh - 70px));
+.focused #pearls {
+  gap: 5px;
+}
+.focused #pearls i {
+  width: 12px;
+  height: 12px;
 }
 @media (max-height: 720px) and (min-width: 1051px) {
   #guide {
@@ -740,23 +825,159 @@ body.focused {
     margin-bottom: 10px;
   }
 }
-@media (orientation: landscape) and (max-height: 600px) {
-  .focused main {
-    display: grid;
-    grid-template-columns: 1fr min(100svh, 75vw) 1fr;
-    gap: 0;
+/* Fill both axes on phones. The HUD floats above the water, not beside it. */
+@media (pointer: coarse), (max-width: 1050px), (max-aspect-ratio: 6/5) {
+  body.focused {
+    --edge: max(6px, env(safe-area-inset-left), env(safe-area-inset-right));
+    --top: calc(6px + env(safe-area-inset-top));
+    --bottom: calc(9px + env(safe-area-inset-bottom));
+    height: 100dvh;
+    min-height: 0;
+  }
+  .focused main,
+  .focused .tank {
+    display: block;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    border-radius: 0;
+    outline: none;
+  }
+  .focused #sea,
+  .focused .seabed {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+    outline: none;
+  }
+  .focused #sea {
+    padding: calc(var(--top) + 66px) var(--edge) calc(var(--bottom) + 44px);
+    background: linear-gradient(
+      #021624a6,
+      transparent 16%,
+      transparent 86%,
+      #020f1bb3
+    );
+  }
+  .focused #focusHint,
+  .focused .stats,
+  .focused nav {
+    position: fixed;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    z-index: 2;
+    flex-direction: row;
+    align-items: center;
+    white-space: nowrap;
+    width: min(calc(100% - 2 * var(--edge)), 540px);
+    gap: 3px;
+    text-align: center;
+  }
+  .focused .stats,
+  .focused #focusHint,
+  .focused #bar {
+    pointer-events: none;
   }
   .focused .stats {
-    width: auto;
-    flex-direction: column;
-    align-items: center;
+    top: var(--top);
+    display: flex;
+    justify-content: space-evenly;
+    background: #02182399;
+    border: 1px solid #aaffe72e;
+    border-radius: 18px;
+    height: 46px;
   }
-  .focused .tank {
-    width: 100%;
+  .focused #focusHint {
+    top: calc(var(--top) + 47px);
+    padding: 0;
+    font-size: 10px;
+    text-shadow: 0 1px 4px #001521;
+  }
+  .focused .stats small {
+    display: block;
+    font-size: 9px;
+    line-height: 12px;
+  }
+  .focused .stats :is(strong, b) {
+    display: block;
+    font: 500 clamp(15px, 4.5vw, 19px)/22px system-ui;
+    font-variant-numeric: tabular-nums;
   }
   .focused #pearls {
+    height: 22px;
     gap: 4px;
   }
+  .focused #pearls i {
+    width: 10px;
+    height: 10px;
+  }
+  .focused nav {
+    top: auto;
+    bottom: var(--bottom);
+    justify-content: center;
+  }
+  .focused nav button,
+  .focused #expand {
+    background: #041c2dcc;
+    border-color: #d8fffa4a;
+    min-height: 40px;
+    width: auto;
+    min-width: 0;
+    font: 500 clamp(10px, 3.05vw, 13px) system-ui;
+    padding: 6px clamp(5px, 1.8vw, 12px);
+  }
+  .focused #reward {
+    top: calc(var(--top) + 70px);
+  }
+  .focused #bar {
+    bottom: env(safe-area-inset-bottom);
+  }
+  @media (orientation: landscape) {
+    .focused #sea {
+      padding: calc(var(--top) + 41px) var(--edge) calc(var(--bottom) + 38px);
+    }
+    .focused .stats {
+      height: 36px;
+      max-width: 470px;
+    }
+    .focused .stats > div:not(.mode) {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .focused #focusHint {
+      top: var(--top);
+      left: var(--edge);
+      transform: none;
+      white-space: normal;
+      max-width: calc((100vw - 482px) / 2);
+      font-size: 9px;
+    }
+    @media (max-width: 660px) {
+      .focused #focusHint {
+        display: none;
+      }
+    }
+    .focused nav button,
+    .focused #expand {
+      min-height: 34px;
+    }
+    .focused #reward {
+      top: calc(var(--top) + 42px);
+    }
+  }
+}
+.tank #sea {
+  box-sizing: border-box;
+}
+#sea {
+  aspect-ratio: 1;
 }
 @media (pointer: coarse) {
   #keys {

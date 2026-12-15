@@ -37,7 +37,54 @@ export function reef(seed, level = 0) {
     if (level && i % 3 === 1) a.type = 3 + (Math.floor(i / 3) % level);
     animals.push(a);
   }
+  // Inverse projection keeps circles round on screen and preserves their
+  // area in reef coordinates. The square board uses a scale of one.
+  const podPhase = rand() * 6.28;
   const game = {
+    sonarCount: 0,
+    echoCount: 0,
+    echoUntil: 0,
+    usedPass: -1,
+    get echo() {
+      return game.canDrop && game.t < game.echoUntil;
+    },
+    get dropReach() {
+      return game.echo ? radius * 1.5 : radius;
+    },
+    get dolphin() {
+      if (!game.canDrop || !drops.length) return null;
+      const elapsed = game.t - 90;
+      if (elapsed < 0) return null;
+      const pass = Math.floor(elapsed / 660),
+        p = (elapsed % 660) / 390;
+      if (p >= 1 || pass > 1 || pass === game.usedPass) return null;
+      return {
+        pass,
+        x: pass % 2 ? 675 - 750 * p : 750 * p - 75,
+        y: 235 + 135 * Math.sin(p * 4.4 + podPhase + pass * 2),
+        heading: (pass % 2 ? 0 : Math.PI) + 0.3 * Math.cos(p * 6.28),
+      };
+    },
+    dolphinAt(x, y) {
+      const d = game.dolphin;
+      if (!d) return null;
+      const dx = (x - d.x) / game.ringScale,
+        dy = (y - d.y) * game.ringScale;
+      return (dx / 72) ** 2 + (dy / 38) ** 2 <= 1 ? d : null;
+    },
+    sonar(d) {
+      if (!d || game.dolphin?.pass !== d.pass) return false;
+      game.usedPass = d.pass;
+      game.sonarCount++;
+      wave(d.x, d.y, 1, 187, -2);
+      return true;
+    },
+    ringScale: 1,
+    inRange(dx, dy, reach) {
+      return (
+        (dx / game.ringScale) ** 2 + (dy * game.ringScale) ** 2 <= reach ** 2
+      );
+    },
     level,
     animals,
     waves,
@@ -77,8 +124,12 @@ export function reef(seed, level = 0) {
   }
   function drop(x, y) {
     if (!game.canDrop) return false;
-    drops.push({ x, y, t: game.t });
-    wave(x, y, 1, radius);
+    const boosted = game.echo,
+      reach = game.dropReach;
+    drops.push({ x, y, t: game.t, boosted });
+    if (boosted) game.echoCount++;
+    game.echoUntil = 0;
+    wave(x, y, 1, reach, boosted ? -3 : -1);
     return true;
   }
   function step() {
@@ -95,7 +146,7 @@ export function reef(seed, level = 0) {
       for (const a of animals) {
         if (
           a.until > game.t ||
-          Math.hypot(a.px - w.x, a.py - w.y) > w.reach * Math.min(1, age / 20)
+          !game.inRange(a.px - w.x, a.py - w.y, w.reach * Math.min(1, age / 20))
         )
           continue;
         const { px: x, py: y, type, bright } = a,
@@ -121,6 +172,7 @@ export function reef(seed, level = 0) {
         });
         // Every fourth link bridges wider gaps, without increasing all later waves.
         const surge = depth % 4 === 0;
+        if (surge && game.canDrop) game.echoUntil = game.t + 105;
         wave(
           x,
           y,

@@ -105,7 +105,10 @@ export function voyage(audio, exit) {
       "Drag or use arrows. Aim the white sight through rings. Follow gold arrows. Catch " +
         s.required +
         " rings and reach the reef before time runs out." +
-        (s.hazards.length ? " Dodge red urchins or lose speed." : ""),
+        (s.caves.length ? " Stay inside coral tunnels." : "") +
+        (s.hazards.length
+          ? " Counter the sideways tide and dodge red urchins."
+          : ""),
       "Swim →",
     );
   }
@@ -251,7 +254,15 @@ export function voyage(audio, exit) {
           set(
             "won",
             ["", "Bronze", "Silver", "Gold"][medal(s)] + " current",
-            s.hits + " rings · " + s.time.toFixed(2) + " s",
+            s.hits +
+              " rings · " +
+              s.time.toFixed(2) +
+              " s" +
+              (s.caves.length
+                ? s.scrapes
+                  ? " · " + s.scrapes + " coral scrapes"
+                  : " · Clean passage"
+                : ""),
             trial ? "Trial results" : "Enter reef →",
           );
           after(s, true);

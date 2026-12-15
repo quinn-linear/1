@@ -1,5 +1,5 @@
-import { seabed, tide } from "./lagoon.js";
-import { random, radius } from "./reef.mjs";
+import { seabed, tide, drawDolphin } from "./lagoon.js";
+import { random } from "./reef.mjs";
 export const colors = [
   "#58fce1",
   "#bd9aff",
@@ -167,7 +167,8 @@ base.width = base.height = 1200;
 const b = base.getContext("2d");
 b.scale(2, 2);
 const rand = random("plankton");
-let habitat = -1;
+let habitat = -1,
+  aspect = 0;
 base.className = "seabed";
 base.setAttribute("aria-hidden", "true");
 document.getElementById("sea").before(base);
@@ -197,11 +198,18 @@ const rays = Array.from({ length: 14 }, (_, i) => [
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 export function paint(c, r, aim, frame) {
   c.clearRect(0, 0, 600, 600);
-  if (habitat !== r.level) {
+  // Positions fill the viewport; local shapes compensate for its aspect ratio.
+  const ratio = c.canvas.width / c.canvas.height,
+    scale = Math.min(1.35, Math.sqrt(Math.max(ratio, 1 / ratio)));
+  const sx = scale / Math.max(1, ratio),
+    sy = scale / Math.max(1, 1 / ratio);
+  const viewAspect = Math.round(ratio * 100) / 100;
+  if (habitat !== r.level || aspect !== viewAspect) {
     habitat = r.level;
-    seabed(b, habitat);
+    aspect = viewAspect;
+    seabed(b, habitat, sx, sy);
   }
-  if (!reduced.matches) tide(c, r, performance.now() / 1000);
+  if (!reduced.matches) tide(c, performance.now() / 1000);
   else frame = 0;
   if (r.level) {
     c.fillStyle = ["", "#28620e42", "#61205342", "#8c234944", "#0a004683"][
@@ -217,20 +225,23 @@ export function paint(c, r, aim, frame) {
       s,
       s,
     );
-  const targeting = aim && r.canDrop;
+  function ringSpace(x, y) {
+    c.save();
+    c.translate(x, y);
+    c.scale(r.ringScale, 1 / r.ringScale);
+  }
+  const targeting = aim && r.canDrop && !r.dolphinAt(aim.x, aim.y),
+    radius = r.dropReach;
   if (targeting) {
     c.lineWidth = 1;
     c.beginPath();
     for (const a of r.animals) {
-      if (
-        a.until > r.t ||
-        (aim.x - a.px) ** 2 + (aim.y - a.py) ** 2 > radius ** 2
-      )
+      if (a.until > r.t || !r.inRange(aim.x - a.px, aim.y - a.py, radius))
         continue;
       c.moveTo(aim.x, aim.y);
       c.lineTo(a.px, a.py);
-      c.moveTo(a.px + 16, a.py);
-      c.arc(a.px, a.py, 16, 0, tau);
+      c.moveTo(a.px + 16 * sx, a.py);
+      c.ellipse(a.px, a.py, 16 * sx, 16 * sy, 0, 0, tau);
     }
     c.strokeStyle = "#aafef459";
     c.stroke();
@@ -248,10 +259,10 @@ export function paint(c, r, aim, frame) {
       a.until > r.t ? 0.13 + 0.6 * Math.max(0, 1 - (a.until - r.t) / 75) : 1;
     c.drawImage(
       sprite(a.type + (a.bright ? colors.length : 0))[pose],
-      a.px - size / 2,
-      a.py - size / 2,
-      size,
-      size,
+      a.px - (size * sx) / 2,
+      a.py - (size * sy) / 2,
+      size * sx,
+      size * sy,
     );
   }
   c.globalAlpha = 1;
@@ -259,22 +270,35 @@ export function paint(c, r, aim, frame) {
   for (const w of r.waves) {
     const u = (r.t - w.start) / 26,
       surge = w.depth > 1 && (w.depth - 1) % 4 === 0;
-    const col = surge ? "#ffcf78" : colors[w.type] || "#ddffff";
+    const col =
+      w.type === -2
+        ? "#64eaff"
+        : w.type === -3 || surge
+          ? "#ffcf78"
+          : colors[w.type] || "#ddffff";
     const reach = w.reach * Math.min(1, u * 1.3);
+    ringSpace(w.x, w.y);
     c.globalAlpha = 1 - u;
     c.lineWidth = surge ? 3 : 1.7;
-    circle(c, w.x, w.y, reach, col + "11", col);
+    circle(c, 0, 0, reach, col + "11", col);
     c.globalAlpha = (1 - u) * 0.5;
     c.lineWidth = 1;
-    circle(c, w.x, w.y, reach * 0.78, null, col);
+    circle(c, 0, 0, reach * 0.78, null, col);
+    if (w.type === -2) {
+      c.globalAlpha = 1 - u;
+      c.lineWidth = 3;
+      for (const ratio of [0.27, 0.48, 0.64, 0.93])
+        circle(c, 0, 0, reach * ratio, null, col);
+    }
     if (surge) {
       c.beginPath();
       for (const [x, y] of rays) {
-        c.moveTo(w.x + x * reach * 0.85, w.y + y * reach * 0.85);
-        c.lineTo(w.x + x * reach * 1.15, w.y + y * reach * 1.15);
+        c.moveTo(x * reach * 0.85, y * reach * 0.85);
+        c.lineTo(x * reach * 1.15, y * reach * 1.15);
       }
       c.stroke();
     }
+    c.restore();
   }
   c.font = "bold 14px system-ui";
   c.textAlign = "center";
@@ -299,7 +323,11 @@ export function paint(c, r, aim, frame) {
       c.stroke();
     }
     c.fillStyle = surge ? "#ffdf91" : "#f1ffff";
-    c.fillText("+" + h.points, h.x, h.y - 14 - u * 28);
+    c.save();
+    c.translate(h.x, h.y);
+    c.scale(sx, sy);
+    c.fillText("+" + h.points, 0, -14 - u * 28);
+    c.restore();
     c.fillStyle = col;
     for (let j = 0; j < (surge ? 14 : 6); j++) {
       const [dx, dy] = rays[j],
@@ -316,9 +344,23 @@ export function paint(c, r, aim, frame) {
   c.globalCompositeOperation = "source-over";
   if (targeting) {
     c.lineWidth = 1.5;
-    circle(c, aim.x, aim.y, radius, "#dcfffa0a", "#c2fff5ad");
-    circle(c, aim.x, aim.y, 5, "white", "#0f4149");
+    ringSpace(aim.x, aim.y);
+    circle(
+      c,
+      0,
+      0,
+      radius,
+      r.echo ? "#ffd47b14" : "#dcfffa0a",
+      r.echo ? "#ffd47b" : "#c2fff5ad",
+    );
+    c.restore();
+    c.save();
+    c.translate(aim.x, aim.y);
+    c.scale(sx, sy);
+    circle(c, 0, 0, 5, "white", "#0f4149");
+    c.restore();
   }
+  drawDolphin(c, r, reduced.matches);
 }
 export function card(c, r) {
   c.clearRect(0, 0, 640, 240);

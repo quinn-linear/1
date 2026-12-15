@@ -3,7 +3,7 @@ import { random } from "./reef.mjs";
 import { cetacean } from "./pod.js";
 const accents = ["#60ffc9", "#b7fa6b", "#ffc47b", "#ff91ac", "#88afff"];
 // Perspective heightfield with a dark channel down the center. Cache each camera view once.
-export function seabed(c, level) {
+export function seabed(c, level, sx = 1, sy = 1) {
   const rand = random("lagoon" + level),
     tint = accents[level];
   const g = c.createLinearGradient(0, 0, 0, 600);
@@ -56,10 +56,10 @@ export function seabed(c, level) {
         c.globalAlpha = 0.32 + rand() * 0.46;
         c.drawImage(
           plant(kind, kind === 0 ? tint : kind === 1 ? "#fc8da1" : "#ffa659"),
-          a[0] - size * 0.45,
-          a[1] - size,
-          size * 0.9,
-          size,
+          a[0] - size * 0.45 * sx,
+          a[1] - size * sy,
+          size * 0.9 * sx,
+          size * sy,
         );
         c.globalAlpha = 1;
       }
@@ -84,7 +84,7 @@ export function seabed(c, level) {
     c.fillRect(rand() * 600, rand() * 600, 1, 1);
   }
 }
-export function tide(c, r, t) {
+export function tide(c, t) {
   c.save();
   c.lineWidth = 1.5;
   c.strokeStyle = "#81ffff17";
@@ -103,25 +103,36 @@ export function tide(c, r, t) {
     );
     c.stroke();
   }
-  // Decorative wildlife is isolated from the daily simulation and hit testing.
-  const start = 2 + r.animals[0].phase * 0.61,
-    period = 12 + r.animals[1].phase * 0.75;
-  for (let j = 0; j < 2; j++) {
-    const p = ((t + period - start - j * 0.8) % period) / 6.4;
-    if (p < 0 || p > 1) continue;
-    const heading = Math.PI + 0.38 * Math.cos(p * 6.28),
-      x = -125 + 850 * p,
-      y = 135 + 110 * Math.sin(p * 4.4 + r.animals[2].phase) + j * 57;
-    if (x < -110 || x > 710) continue;
-    cetacean(
-      c,
-      x,
-      y,
-      (j ? 47 : 79) * (1 + 0.22 * Math.sin(p * 6)),
-      t + j,
-      heading,
-      true,
-    );
+  c.restore();
+}
+export function drawDolphin(c, r, calm) {
+  const d = r.dolphin;
+  if (!d) return;
+  c.save();
+  c.translate(d.x, d.y);
+  c.scale(r.ringScale, 1 / r.ringScale);
+  const t = calm ? 0 : r.t / 60;
+  const glow = c.createRadialGradient(0, 0, 0, 0, 0, 74);
+  glow.addColorStop(0, "#50eaffaa");
+  glow.addColorStop(1, "#32bdff00");
+  c.fillStyle = glow;
+  c.fillRect(-74, -74, 148, 148);
+  c.strokeStyle = "#bffaff";
+  c.lineWidth = 1.7;
+  c.setLineDash([4, 6]);
+  c.lineDashOffset = -t * 19;
+  c.beginPath();
+  c.ellipse(0, 0, 72, 38, 0, 0, Math.PI * 2);
+  c.stroke();
+  c.setLineDash([]);
+  cetacean(c, 0, 0, 56, t, d.heading, true);
+  if (d.x > 65 && d.x < 535) {
+    c.fillStyle = "#032634dc";
+    c.fillRect(-53, -58, 106, 20);
+    c.fillStyle = "#bdffff";
+    c.font = "bold 13px system-ui";
+    c.textAlign = "center";
+    c.fillText("Tap · Sonar", 0, -43);
   }
   c.restore();
 }

@@ -2,7 +2,7 @@
 <html lang="en">
   <meta charset="utf-8" /><meta
     name="viewport"
-    content="width=device-width, initial-scale=1"
+    content="width=device-width, initial-scale=1, viewport-fit=cover"
   /><meta name="theme-color" content="#06151f" /><title>
     Undertone · Ocean of light</title
   ><link rel="stylesheet" href="style.css" />
@@ -25,6 +25,7 @@
     </nav>
   </header>
   <main>
+    <small id="focusHint"></small>
     <section class="stats">
       <div class="mode">
         <button id="home">‹ Menu</button><span id="modeName">Daily</span>
@@ -49,6 +50,7 @@
         aria-label="Reef. Move with arrows and press Space to drop, or tap the water."
       ></canvas>
       <div id="bar"></div>
+      <div id="echo"></div>
       <output id="reward" aria-live="polite"></output>
       <button id="expand" aria-label="Expand reef" aria-pressed="false">
         ⛶
@@ -101,7 +103,8 @@
       <div class="extra">
         <button id="trials">Current trials · 3D</button
         ><button id="replay">Watch intro</button
-        ><button id="music">Music on</button>
+        ><button id="music">Music on</button
+        ><button id="screenMode">Exit fullscreen</button>
       </div>
       <p id="notice" role="status"></p>
       <small>Progress saved in this browser</small>
@@ -119,6 +122,10 @@
     <h2 id="level"></h2>
     <p id="progress"></p>
     <div id="entries"></div>
+    <p>
+      Tap a passing dolphin for a free sonar pulse. Every fourth link gives you
+      1.75 seconds to place an Echo drop with 50% more reach.
+    </p>
     <p>
       Bright creatures double points and reach farther. Each link adds 10 base
       points, up to 100. Every fourth link sends a wider gold surge. Creatures

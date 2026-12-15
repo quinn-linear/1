@@ -244,6 +244,18 @@ export function createAudio() {
     voice(burst, filter, time, 0.006, length, volume);
   }
 
+  function sonar(x) {
+    if (!ctx || muted) return;
+    const out = pan((x * 2 - 1) * 0.8, round.input),
+      t = ctx.currentTime;
+    [0, 0.085, 0.152, 0.204, 0.245, 0.28, 0.31, 0.337].forEach((delay, i) => {
+      const pitch = 2200 + i * 210;
+      ring(out, t + delay, pitch, pitch * 0.46, 0.001, 0.021, 0.108);
+      spray(out, t + delay, 4400, 0.001, 0.014, 0.075);
+    });
+    ring(out, t + 0.35, 587.33, 1174.66, 0.045, 0.72, 0.049);
+    ring(out, t + 0.49, 440, 880, 0.06, 1, 0.041);
+  }
   function drop() {
     if (!ctx || muted) return;
     const t = ctx.currentTime;
@@ -317,5 +329,5 @@ export function createAudio() {
     } else if (shot === 4) finish();
     else bloom(shot === 0 ? 2 : 5, 0.5);
   }
-  return { unlock, mute, drop, bloom, finish, reset, setMusic, cue };
+  return { unlock, mute, drop, bloom, finish, reset, setMusic, cue, sonar };
 }

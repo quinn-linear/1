@@ -11,27 +11,95 @@ const $ = (id) => document.getElementById(id),
   result = $("result");
 let pixelLimit = 1080,
   slowFrames = 0;
+// CSS padding reserves a narrow strip for the overlays. The transparent
+// gameplay canvas and its input share a content box; water covers the whole tank.
 function resize() {
-  const pixels = Math.min(
-    pixelLimit,
-    Math.round(sea.clientWidth * Math.min(2, devicePixelRatio)),
+  const box = sea.getBoundingClientRect(),
+    style = getComputedStyle(sea);
+  const width =
+      box.width -
+      parseFloat(style.paddingLeft) -
+      parseFloat(style.paddingRight),
+    height =
+      box.height -
+      parseFloat(style.paddingTop) -
+      parseFloat(style.paddingBottom);
+  if (width <= 0 || height <= 0) return;
+  const scale = Math.min(
+    2,
+    devicePixelRatio,
+    pixelLimit / Math.max(width, height),
   );
-  if (!pixels) return;
-  sea.width = sea.height = pixels;
-  ctx.setTransform(pixels / 600, 0, 0, pixels / 600, 0, 0);
+  const x = Math.round(width * scale),
+    y = Math.round(height * scale);
+  if (sea.width !== x || sea.height !== y) {
+    sea.width = x;
+    sea.height = y;
+  }
+  ctx.setTransform(x / 600, 0, 0, y / 600, 0, 0);
+  r.ringScale = Math.sqrt(height / width);
   paint(ctx, r, aim, r.t);
 }
 new ResizeObserver(resize).observe(sea);
-$("expand").onclick = () => {
-  const big = document.body.classList.toggle("focused");
-  $("expand").setAttribute("aria-pressed", big);
+// Keep one set of controls and handlers across both layouts.
+const nav = document.querySelector("header nav");
+const controls = ["home", "restart", "expand"].map((id) => {
+  const button = $(id),
+    slot = document.createComment(id);
+  button.before(slot);
+  return { button, slot };
+});
+let immersive = true;
+function layout(big) {
+  immersive = big;
+  document.body.classList.toggle("focused", big);
+  for (const { button, slot } of controls) {
+    if (big) nav.append(button);
+    else slot.after(button);
+  }
+  $("expand").setAttribute("aria-pressed", String(big));
   $("expand").setAttribute(
     "aria-label",
-    big ? "Restore layout" : "Expand reef",
+    big ? "Exit fullscreen" : "Enter fullscreen",
   );
-  $("expand").textContent = big ? "×" : "⛶";
+  $("expand").textContent = big ? "Exit" : "⛶";
+  $("screenMode").textContent = big ? "Exit fullscreen" : "Enter fullscreen";
+}
+function enterScreen() {
+  // Only ask during a deliberate gesture. Embedded browsers can stay edge to edge.
+  if (!immersive || document.fullscreenElement || !document.fullscreenEnabled)
+    return;
+  document.documentElement
+    .requestFullscreen({ navigationUI: "hide" })
+    .catch(() => {});
+}
+function toggleScreen() {
+  layout(!immersive);
+  if (immersive) enterScreen();
+  else if (document.fullscreenElement)
+    document.exitFullscreen().catch(() => {});
+}
+$("expand").onclick = () => {
+  toggleScreen();
   sea.focus({ preventScroll: true });
 };
+$("screenMode").onclick = toggleScreen;
+document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement && immersive) layout(false);
+});
+document.addEventListener(
+  "click",
+  (e) => {
+    if (
+      e.target.closest(
+        "#begin,#silent,#skipOpening,#daily,#free,#expedition,#trials,#replay",
+      )
+    )
+      enterScreen();
+  },
+  true,
+);
+layout(true);
 let data = { counts: [0, 0, 0], best: {}, runs: 0, muted: false };
 try {
   const saved = JSON.parse(localStorage.getItem("undertone-v1"));
@@ -153,6 +221,17 @@ function hud() {
     shownScore = r.score;
     $("points").textContent = fmt(r.score);
   }
+  const signal = r.echo
+    ? "Echo · 1.5× reach · " +
+      ((Math.min(duration, r.echoUntil) - r.t) / 60).toFixed(1) +
+      "s"
+    : r.waves.some((w) => w.type === -2)
+      ? "Sonar · Free pulse"
+      : r.dolphin
+        ? "Tap a dolphin for free sonar"
+        : "";
+  const echo = $("echo");
+  if (echo.textContent !== signal) echo.textContent = signal;
   $("bar").style.transform = "scaleX(" + left / duration + ")";
 }
 function hint() {
@@ -184,7 +263,7 @@ function hint() {
   ][stage];
   $("tip").textContent = [
     "Aim at a cluster. Hold and slide on touch, then release. Each glow starts another ripple.",
-    "Dotted halos mean twice the points and a longer ripple.",
+    "Tap a dolphin for free sonar. Drop on gold to use Echo.",
     "Gold stars reach farthest. Every fourth link releases a wider gold surge.",
     "Dim creatures wake after four seconds. Try a fresh patch.",
     "Wait for a bright halo, then make it count.",
@@ -227,11 +306,16 @@ function start() {
         fmt(habitats[level].goal) +
         (level ? " · " + names[2 + level] + ": " + notes[2 + level] : "")
       : "";
+  $("focusHint").textContent = daily
+    ? "Daily · First drop uses your attempt"
+    : mode === "expedition"
+      ? habitats[level].name + " · " + fmt(habitats[level].goal) + " pts"
+      : "Free play · Five drops";
   $("restart").hidden = daily;
   $("best").textContent = fmt(data.best[key] || 0);
   hud();
   hint();
-  paint(ctx, r, aim, 0);
+  resize();
 }
 function sound() {
   audio.mute(data.muted);
@@ -284,7 +368,6 @@ function refreshMenu() {
     " reefs cleared · Discover new life";
 }
 function home(message = "") {
-  if (document.body.classList.contains("focused")) $("expand").click();
   active = false;
   touchId = null;
   audio.reset();
@@ -500,7 +583,11 @@ function finish() {
   card($("print").getContext("2d"), r);
   const details =
     r.hits.length + " blooms · " + r.depth + " links · " + data.runs + " dives";
-  $("details").textContent = details + (r.bonus ? " · +1 drop earned" : "");
+  $("details").textContent =
+    details +
+    (r.bonus ? " · +1 drop earned" : "") +
+    (r.sonarCount ? " · Sonar ×" + r.sonarCount : "") +
+    (r.echoCount ? " · Echo ×" + r.echoCount : "");
   const pattern = r.drops
     .map(
       (d) =>
@@ -579,17 +666,29 @@ async function fire() {
       );
     aim = spot;
   }
+  const d = r.dolphinAt(aim.x, aim.y);
+  if (d && r.sonar(d)) {
+    audio.sonar(Math.max(0, Math.min(1, d.x / 600)));
+    return;
+  }
   if (!r.drop(aim.x, aim.y)) return;
   if (!active) last = performance.now();
   active = true;
   audio.drop();
+  if (r.drops.at(-1).boosted) audio.bloom(7, aim.x / 600);
   hint();
 }
 function point(e) {
-  const b = sea.getBoundingClientRect();
+  const b = sea.getBoundingClientRect(),
+    style = getComputedStyle(sea);
+  const left = parseFloat(style.paddingLeft),
+    top = parseFloat(style.paddingTop),
+    width = b.width - left - parseFloat(style.paddingRight),
+    height = b.height - top - parseFloat(style.paddingBottom);
+  const axis = (v, length) => Math.max(0, Math.min(600, (600 * v) / length));
   aim = {
-    x: ((e.clientX - b.left) * 600) / b.width,
-    y: ((e.clientY - b.top) * 600) / b.height,
+    x: axis(e.clientX - b.left - left, width),
+    y: axis(e.clientY - b.top - top, height),
   };
   dirty = true;
 }
@@ -604,11 +703,23 @@ sea.onpointerup = (e) => {
   if (e.pointerId !== touchId) return;
   touchId = null;
   point(e);
-  if (aim.x >= 0 && aim.y >= 0 && aim.x <= 600 && aim.y <= 600) fire();
+  const rect = sea.getBoundingClientRect();
+  if (
+    e.clientX >= rect.left &&
+    e.clientX <= rect.right &&
+    e.clientY >= rect.top &&
+    e.clientY <= rect.bottom
+  )
+    fire();
 };
 sea.onpointerdown = (e) => {
   if (e.isPrimary && e.button === 0) {
     point(e);
+    if (e.pointerType === "touch" && r.dolphinAt(aim.x, aim.y)) {
+      touchId = null;
+      fire();
+      return;
+    }
     if (e.pointerType === "touch") {
       touchId = e.pointerId;
       sea.setPointerCapture(touchId);
@@ -693,8 +804,11 @@ function tick(now) {
   // after sustained misses, not a single late frame or a pause.
   const delta = Math.max(0, now - last);
   slowFrames = delta > 24 ? slowFrames + 2 : Math.max(0, slowFrames - 1);
-  if (slowFrames >= 12 && sea.width > 640) {
-    pixelLimit = Math.max(640, Math.floor(sea.width * 0.82));
+  if (slowFrames >= 12 && Math.max(sea.width, sea.height) > 640) {
+    pixelLimit = Math.max(
+      640,
+      Math.floor(Math.max(sea.width, sea.height) * 0.82),
+    );
     slowFrames = 0;
     resize();
   }
@@ -720,7 +834,6 @@ function tick(now) {
   if (r.done) finish();
 }
 start();
-resize();
 function begin(silent, skip = false) {
   $("welcome").close();
   data.introSeen = true;

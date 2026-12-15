@@ -1,3 +1,4 @@
+import { caveAt } from "./current.mjs";
 import { cetacean } from "./pod.js";
 import { plant } from "./living.js";
 import { garden, wildlife } from "./living.js";
@@ -493,6 +494,102 @@ export function film(c, w, h, index, f) {
     col,
   );
 }
+function tunnel(c, s, cave, project, focus) {
+  const near = cave.a.z - s.z,
+    far = cave.b.z - s.z;
+  if (near > 115 || far < -4) return;
+  const segments = 24,
+    colour = cave.scraped ? "#ff826e" : "#ffaf99";
+  const point = (ring, i, scale = 1) => {
+    const a = (tau * i) / segments;
+    return [
+      ring.x + Math.cos(a) * ring.r * scale,
+      ring.y + Math.sin(a) * ring.r * scale,
+    ];
+  };
+  c.save();
+  c.globalAlpha = Math.min(0.93, (115 - near) / 45, Math.max(0, (far + 4) / 6));
+  let prev;
+  for (let n = 8; n >= 0; n--) {
+    const world = cave.a.z + ((cave.b.z - cave.a.z) * n) / 8,
+      z = world - s.z + 6;
+    if (z <= 1) break;
+    const a = caveAt(cave, world),
+      [x, y] = project(a.x, a.y, z),
+      ring = { x, y, r: (focus * a.radius) / z };
+    if (prev) {
+      for (let i = 0; i < segments; i++) {
+        const p = point(ring, i),
+          q = point(ring, i + 1),
+          v = point(prev, i + 1),
+          u = point(prev, i);
+        path(c, [p, q, u], i % 3 ? "#122840" : "#352642");
+        path(c, [q, v, u], (i + n) % 3 ? "#273451" : "#513752");
+        if (i % 3 === 0) {
+          c.lineWidth = 1.6;
+          path(c, [p, u], "#f79da96b", true);
+        }
+      }
+    }
+    if (n === 0 || n === 8 || n === 4) {
+      c.lineWidth = 2;
+      c.strokeStyle = colour;
+      c.beginPath();
+      c.arc(x, y, ring.r, 0, tau);
+      c.stroke();
+      for (let i = 0; i < segments; i++) {
+        const h = 1.21 + 0.19 * Math.sin(i * 7.4 + n),
+          p = point(ring, i),
+          q = point(ring, i + 1),
+          tip = point(ring, i + 0.5, h);
+        path(c, [p, q, tip], i % 2 ? "#d56783" : "#984769");
+        c.lineWidth = Math.max(1, Math.min(5, ring.r / 40));
+        path(
+          c,
+          [tip, point(ring, i + 0.46, 1.11), point(ring, i + 0.1, h + 0.08)],
+          colour,
+          true,
+        );
+        if (i % 2 === 0) glow(c, ...tip, Math.min(13, ring.r * 0.1), colour);
+      }
+    }
+    prev = ring;
+  }
+  c.restore();
+}
+function tideCue(c, s, w, h, t) {
+  const tide = s.tide;
+  if (!tide || s.z < tide.start - 46 || s.z >= tide.end) return;
+  const dir = Math.sign(tide.force);
+  c.save();
+  c.strokeStyle = "#afeaff99";
+  c.lineWidth = 2;
+  for (let i = 0; i < 18; i++) {
+    const x = w * ((i * 0.618 + t * 0.41) % 1),
+      y = h * (0.22 + (i % 9) * 0.079);
+    c.beginPath();
+    const px = dir > 0 ? x : w - x;
+    c.moveTo(px - dir * 16, y);
+    c.lineTo(px, y);
+    c.lineTo(px - dir * 6, y - 4);
+    c.moveTo(px, y);
+    c.lineTo(px - dir * 6, y + 4);
+    c.stroke();
+  }
+  c.fillStyle = "#031b33dd";
+  const y = Math.max(65, h * 0.18);
+  c.fillRect(w / 2 - 109, y - 17, 218, 25);
+  c.fillStyle = "#bffcff";
+  c.textAlign = "center";
+  c.font = "bold 14px system-ui";
+  c.fillText(
+    (s.drift ? "Tide " : "Incoming tide ") +
+      (dir > 0 ? "→  Steer left" : "←  Steer right"),
+    w / 2,
+    y,
+  );
+  c.restore();
+}
 export function swim(c, w, h, s, index, calm) {
   const tint = palettes[index],
     cx = w / 2,
@@ -560,6 +657,8 @@ export function swim(c, w, h, s, index, calm) {
       true,
     );
   }
+  for (let j = s.caves.length - 1; j >= 0; j--)
+    tunnel(c, s, s.caves[j], project, focus);
   for (const a of s.hazards) {
     if (a.passed || a.z - s.z > 93) continue;
     const z = a.z - s.z + 6,
@@ -674,11 +773,12 @@ export function swim(c, w, h, s, index, calm) {
     }
     c.restore();
   }
+  if (!danger) tideCue(c, s, w, h, t);
   if (s.slow > 0) {
     c.fillStyle = "#ffb097";
     c.font = "bold 19px system-ui";
     c.textAlign = "center";
-    c.fillText("Urchin · slowed", cx, h * 0.28);
+    c.fillText(s.slowReason + " · slowed", cx, h * 0.28);
   } else if (s.flash > 0) {
     c.globalAlpha = Math.min(1, s.flash * 4);
     c.font = "bold 19px system-ui";

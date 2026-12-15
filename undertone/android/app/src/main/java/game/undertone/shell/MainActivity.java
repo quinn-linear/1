@@ -50,6 +50,23 @@ public final class MainActivity extends Activity {
         });
         game.loadUrl("https://appassets.androidplatform.net/assets/index.html");
     }
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!focused) return;
+        // Keep system controls available with an edge swipe during play.
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsetsController bars = getWindow().getInsetsController();
+            if (bars != null) {
+                bars.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                bars.hide(android.view.WindowInsets.Type.systemBars());
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(
+                    android.view.View.SYSTEM_UI_FLAG_FULLSCREEN |
+                    android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+                    android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        }
+    }
     private void handleBack() {
         game.evaluateJavascript("window.undertoneBack?.()", handled -> {
             if (!"true".equals(handled)) moveTaskToBack(true);
