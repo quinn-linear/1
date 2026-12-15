@@ -3,13 +3,16 @@ import { createHash } from "node:crypto";
 // One atomic read/modify/write, even across concurrent Vercel instances.
 // Only the hash of a tab's private random key is stored; neither leaves the server in snapshots.
 const sync = `
-local now = tonumber(redis.call('TIME')[1])
+local clock = redis.call('TIME')
+local now = tonumber(clock[1])
+local ms = now*1000 + math.floor(tonumber(clock[2])/1000)
+local party = 0
 local room = cjson.decode(redis.call('GET',KEYS[1]) or '{}')
 local id = ARGV[1]
 local used = {}
 for key,p in pairs(room) do
   if p.expires <= now or (key == id and ARGV[2] == 'leave') then room[key] = nil
-  else used[p.slot] = true end
+  else used[p.slot] = true; party = p.party or 0 end
 end
 local slot = 0
 if ARGV[2] ~= 'leave' then
@@ -17,6 +20,10 @@ if ARGV[2] ~= 'leave' then
   if not room[id] then while used[slot] do slot = slot + 1 end end
   if slot > 8 then return 'full' end
   local p = cjson.decode(ARGV[2])
+  if room[id] and p.x^2 + (p.z+1.55)^2 <= 3.4^2 then
+    if ARGV[5]=='start' and party==0 then party=ms end
+    if ARGV[5]=='stop' then party=0 end
+  end
   p.slot = slot
   p.expires = now + 15
   p.peer = string.sub(id,1,24)
@@ -47,12 +54,13 @@ if room[id] and room[id].mail then
   end
   room[id].mail = nil
 end
+for _,p in pairs(room) do p.party=party end
 redis.call('SET',KEYS[1],cjson.encode(room),'EX',16)
 local players = {}
 for key,p in pairs(room) do
   if key ~= id then p.expires = nil; p.mail = nil; table.insert(players,p) end
 end
-return cjson.encode({slot=slot,players=players,messages=messages,relay=relay,peer=string.sub(id,1,24)})`;
+return cjson.encode({party=party,ms=ms,slot=slot,players=players,messages=messages,relay=relay,peer=string.sub(id,1,24)})`;
 
 export async function POST(request: Request) {
   const fail = (status: number) => new Response(null, { status });
@@ -142,6 +150,7 @@ export async function POST(request: Request) {
             })
           : "",
         relay ? "1" : "0",
+        body.dj === "start" || body.dj === "stop" ? body.dj : "",
       ]),
       signal: AbortSignal.timeout(3500),
     });

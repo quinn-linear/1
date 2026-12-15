@@ -99,7 +99,7 @@ const films = [
   ["Tuomas · Workbench demo", "jz7MzmzaiFQ"],
   ["Maciek · Review Agent demo", "diph20FFHxo"],
 ];
-export function programme(show, panel, music, world, leave) {
+export function programme(show, panel, world, leave) {
   function play([name, id], file) {
     if (!file && location.protocol === "file:") {
       show(
@@ -110,10 +110,7 @@ export function programme(show, panel, music, world, leave) {
       );
       return;
     }
-    const restoreMusic = document
-      .getElementById("music")
-      .textContent.includes("On");
-    if (restoreMusic) music();
+    // Room gain already silences the soundtrack without changing personal mute.
     panel.className = "screening";
     panel.innerHTML =
       '<div class="projection"><iframe allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><nav><button id=films>‹ Films</button><button id=stop>Leave seat</button></nav>';
@@ -142,7 +139,6 @@ export function programme(show, panel, music, world, leave) {
       player.remove();
       stop();
       panel.oncancel = cancel;
-      if (restoreMusic) music();
     }
     let cancel = panel.oncancel;
     panel.oncancel = (e) => {

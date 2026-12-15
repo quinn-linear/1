@@ -1,6 +1,22 @@
 import { musicGain } from "./distance.js";
 export function club(button, progress, position = { x: 0, z: 0 }) {
-  let gain, volume;
+  let gain,
+    volume,
+    party = 0,
+    epoch = 0,
+    muted = false,
+    personal = false;
+  const elapsed = () => Math.max(0, performance.now() / 1000 - epoch);
+  const audible = () => (party ? !muted : personal);
+  function display() {
+    button.textContent = party
+      ? muted || ctx?.state !== "running"
+        ? "♫ Unmute"
+        : "♫ Mute"
+      : personal
+        ? "♫ On"
+        : "♫ Off";
+  }
   const kicks = [];
   let ctx,
     bus,
@@ -14,7 +30,7 @@ export function club(button, progress, position = { x: 0, z: 0 }) {
     bus.threshold.value = -16;
     bus.ratio.value = 5;
     gain = ctx.createGain();
-    gain.gain.value = volume = musicGain(position);
+    gain.gain.value = volume = 0;
     bus.connect(gain).connect(ctx.destination);
     filter = ctx.createBiquadFilter();
     filter.type = "lowpass";
@@ -55,7 +71,7 @@ export function club(button, progress, position = { x: 0, z: 0 }) {
       root = [38, 34, 41, 36][bar % 4],
       swing = t + (k % 2 ? 0.016 : 0);
     filter.frequency.setTargetAtTime(
-      700 + progress() * 125 + 1100 * (1 + Math.sin(n * 0.052)),
+      700 + (party ? 4 : progress()) * 125 + 1100 * (1 + Math.sin(n * 0.052)),
       t,
       0.04,
     );
@@ -87,36 +103,85 @@ export function club(button, progress, position = { x: 0, z: 0 }) {
         note(swing + 0.363, f, f, 0.16, 0.009, "sawtooth", filter);
       }
     }
-    if ((bar % 4 === 3 || progress() > 3) && [2, 5, 8, 10, 13].includes(k)) {
+    if (
+      (bar % 4 === 3 || party || progress() > 3) &&
+      [2, 5, 8, 10, 13].includes(k)
+    ) {
       let f = pitch([74, 77, 81, 79, 76][[2, 5, 8, 10, 13].indexOf(k)]);
       note(swing, f * 0.983, f, 0.22, 0.047, "square", filter);
     }
   }
   setInterval(() => {
     if (ctx?.state !== "running") return;
+    const level = audible() ? musicGain(position) : 0;
+    if (level !== volume) {
+      volume = level;
+      gain.gain.setTargetAtTime(level, ctx.currentTime, 0.06);
+    }
+    if (!audible()) return;
+    if (party) {
+      const period = 15 / 124,
+        phase = elapsed(),
+        base = ctx.currentTime - phase;
+      count = Math.max(count, Math.ceil((phase + 0.005) / period));
+      while (count * period < phase + 0.16) {
+        step(base + count * period, count++);
+      }
+      return;
+    }
     next = Math.max(next, ctx.currentTime + 0.006);
     while (next < ctx.currentTime + 0.16) {
       step(next, count++);
       next += 15 / 124;
     }
   }, 40);
-  async function toggle() {
-    if (!ctx) init();
-    if (ctx.state === "running" && button.textContent.includes("On"))
-      await ctx.suspend();
-    else await ctx.resume();
-    button.textContent = ctx.state === "running" ? "♫ On" : "♫ Off";
+  function unlock() {
+    if (!ctx) {
+      init();
+      ctx.onstatechange = display;
+    }
+    if (ctx.state !== "running") ctx.resume().catch(display);
   }
+  function toggle() {
+    if (party) muted = ctx?.state === "running" ? !muted : false;
+    else {
+      personal = !personal;
+      muted = !personal;
+    }
+    unlock();
+    display();
+  }
+  toggle.unlock = unlock;
+  toggle.sync = (stamp, seconds) => {
+    if (stamp === party) {
+      if (party && Math.abs(elapsed() - seconds) > 0.22) {
+        epoch = performance.now() / 1000 - seconds;
+        count = 0;
+      }
+      return;
+    }
+    party = stamp;
+    personal = false;
+    epoch = performance.now() / 1000 - seconds;
+    count = 0;
+    next = 0;
+    kicks.length = 0;
+    display();
+  };
+  Object.defineProperty(toggle, "active", { get: () => !!party });
+  toggle.time = () => (party ? elapsed() : -1);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   // Kick times use the same audio timeline as the drum envelopes, not the render clock.
   toggle.pulse = () => {
-    if (ctx && ctx.state === "running") {
-      const level = musicGain(position);
-      if (level !== volume) {
-        volume = level;
-        gain.gain.setTargetAtTime(level, ctx.currentTime, 0.09);
-      }
+    if (party) {
+      if (reduced.matches) return 0;
+      const beats = (elapsed() * 124) / 60,
+        age = ((beats % 1) * 60) / 124;
+      return Math.floor(beats / 4) % 8 === 7
+        ? 0
+        : Math.min(1, (1 - Math.exp(-age * 90)) * Math.exp(-age * 8.2) * 1.35);
     }
+    if (!personal) return 0;
     if (!ctx || ctx.state !== "running" || reduced.matches) return 0;
     const now = ctx.getOutputTimestamp?.().contextTime ?? ctx.currentTime;
     let value = 0;

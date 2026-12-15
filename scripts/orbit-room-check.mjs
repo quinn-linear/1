@@ -37,8 +37,26 @@ try {
   await sync(accepted[0], { x: 7, air: true });
   const view = await (await sync(accepted[1])).json();
   assert.ok(view.players.some((p) => p.x === 7 && p.air));
+  const read = async (key, fields) => (await sync(key, fields)).json();
+  assert.equal((await read(accepted[0], { x: 18, dj: "start" })).party, 0);
+  const starts = await Promise.all(
+    accepted.slice(0, 2).map((k) => read(k, { z: -3.65, dj: "start" })),
+  );
+  assert.ok(starts[0].party > 0);
+  assert.equal(starts[0].party, starts[1].party);
   await sync(accepted[0], { leave: true });
-  assert.equal((await (await sync(waiting)).json()).slot, states[0].slot);
+  const late = await read(waiting);
+  assert.equal(late.slot, states[0].slot);
+  assert.equal(late.party, starts[0].party);
+  assert.ok(late.ms >= late.party);
+  await read(waiting, { z: -3.65, dj: "stop" });
+  assert.equal((await read(accepted[1])).party, 0);
+  await read(waiting, { z: -3.65, dj: "start" });
+  await Promise.all(keys.map((k) => sync(k, { leave: true })));
+  assert.equal((await read(waiting)).party, 0);
+  console.log(
+    "DJ range, simultaneous starts, late join, stop and reset passed",
+  );
   console.log(
     "Concurrent admission, snapshots, jumping, full room and seat reuse passed",
   );

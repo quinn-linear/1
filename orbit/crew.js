@@ -188,12 +188,16 @@ export function crew(scene, pose) {
   badge.id = "crew";
   document.body.append(badge);
   const voice = voiceRoom();
-  let session = null;
+  let session = null,
+    music;
+  function syncMusic(value) {
+    music = value;
+  }
   function clear() {
     for (const a of peers.values()) a.dispose();
     peers.clear();
   }
-  function send(s, leave = false) {
+  function send(s, leave = false, dj) {
     return fetch("/api/orbit", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -203,6 +207,7 @@ export function crew(scene, pose) {
           : {
               key: s.key,
               name: s.name,
+              dj,
               relay: !s.ready,
               ...pose(),
               ...voice.packet(),
@@ -217,6 +222,7 @@ export function crew(scene, pose) {
     session = null;
     voice.stop();
     if (s) {
+      music?.sync(0, 0);
       clearTimeout(s.timer);
       send(s, true).catch(() => {});
     }
@@ -227,7 +233,8 @@ export function crew(scene, pose) {
     let delay = 160;
     const at = performance.now();
     try {
-      const response = await send(s);
+      const command = s.dj;
+      const response = await send(s, false, command);
       if (session !== s) return;
       if (response.status === 409 || response.status === 503) {
         stop();
@@ -239,9 +246,12 @@ export function crew(scene, pose) {
         return msg;
       }
       if (!response.ok) throw Error();
-      const { slot, players, peer, messages, iceServers } =
+      const { slot, players, peer, messages, iceServers, party, ms } =
         await response.json();
       if (session !== s) return;
+      if (command === s.dj) s.dj = null;
+      const now = performance.now();
+      music?.sync(party, (ms - party + (now - at) / 2) / 1000);
       if (!s.ready) {
         voice.configure(iceServers);
         s.ready = true;
@@ -285,6 +295,12 @@ export function crew(scene, pose) {
   }
   addEventListener("pagehide", stop);
   return {
+    syncMusic,
+    dj() {
+      music.unlock();
+      if (session) session.dj = music.active ? "stop" : "start";
+      else music.sync(music.active ? 0 : 1, 0);
+    },
     get online() {
       return !!session;
     },

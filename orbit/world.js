@@ -1,3 +1,4 @@
+import { deck } from "./deck.js";
 import { crew } from "./crew.js";
 import { sightlines } from "./sightlines.js";
 import { terrace } from "./cinema.js";
@@ -19,6 +20,7 @@ export function arena(names) {
   scene.fog = new T.FogExp2("#242942", 0.024);
   let { gates, walls, update } = level(scene, names),
     pos = cam.position;
+  const partyLights = deck(scene, walls);
   const visibility = sightlines(scene);
   pos.set(0, 1.66, 4.4);
   cam.rotation.order = "YXZ";
@@ -237,7 +239,7 @@ export function arena(names) {
     c.restore();
   }
   let lastMap = -1;
-  function tick(t, dt, paused, target, done, pulse) {
+  function tick(t, dt, paused, target, done, pulse, partyTime) {
     if (paused) {
       reset();
       elapsed = frames = 0;
@@ -299,6 +301,7 @@ export function arena(names) {
     players.frame(dt, pos);
     visibility(cam);
     update(t, target, done, pos, pulse);
+    partyLights(partyTime, pulse);
     renderer.render(scene, cam);
     return near;
   }
@@ -321,7 +324,11 @@ export function arena(names) {
     reset();
     vertical = 0;
     grounded = true;
-    if (place === 10) {
+    if (place === 11) {
+      pos.set(0, 1.66, -3.65);
+      yaw = Math.PI;
+      pitch = -0.16;
+    } else if (place === 10) {
       pos.set(1.83, 1.66, 4.28);
       yaw = Math.PI - 0.35;
       pitch = 0.71;
@@ -420,6 +427,14 @@ export function arena(names) {
   }));
   return {
     crew: players,
+    hitDeck(x, y) {
+      const ray = new T.Raycaster();
+      ray.setFromCamera(new T.Vector2(x, y), cam);
+      return (
+        ray.intersectObject(scene.getObjectByName("Orbit DJ"), true).length > 0
+      );
+    },
+    atDeck: () => Math.hypot(pos.x, pos.z + 1.55) < 3.3,
     tick,
     face,
     gates,

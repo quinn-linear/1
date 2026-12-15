@@ -26,6 +26,7 @@ try {
   best = Number(localStorage.orbitBest) || 0;
 } catch {}
 const music = club($("music"), () => done.size, world.pos);
+world.crew.syncMusic(music);
 function show(tag, title, body, actions, closable = true) {
   panel.className = started ? "" : "intro";
   panel.innerHTML =
@@ -85,6 +86,7 @@ function map() {
           ]
         : []),
       ["◉   Central orb", () => visit(0)],
+      ["♫   DJ console", () => visit(11)],
       ["✧   Orbit (26) canopy", () => visit(9)],
       ["✦   Angel detail", () => visit(10)],
       ["◌   Observation deck", () => visit(1)],
@@ -176,10 +178,11 @@ function finish() {
   return;
 }
 function interact() {
+  if (world.atDeck()) return world.crew.dj();
   if (inLibrary(world.pos.x, world.pos.z))
     return readBook(show, panel, world.volume());
   if (inCinema(world.pos.x, world.pos.z))
-    return programme(show, panel, music, world, leave);
+    return programme(show, panel, world, leave);
   if (near >= 0) begin(near);
   else if (done.size === 8) begin(8);
   else navigate(target);
@@ -249,6 +252,16 @@ view.addEventListener("pointerup", (e) => {
   anchor = null;
   if (!start || start.id !== e.pointerId || panel.open || e.button !== 0)
     return;
+  if (
+    !start.locked &&
+    world.atDeck() &&
+    Math.hypot(e.clientX - start.x, e.clientY - start.y) < 9 &&
+    world.hitDeck(
+      (2 * e.clientX) / innerWidth - 1,
+      1 - (2 * e.clientY) / innerHeight,
+    )
+  )
+    return interact();
   if (e.pointerType === "mouse") {
     if (!start.locked) {
       capture();
@@ -256,7 +269,8 @@ view.addEventListener("pointerup", (e) => {
     }
     if (
       locked() &&
-      (inLibrary(world.pos.x, world.pos.z) ||
+      (world.atDeck() ||
+        inLibrary(world.pos.x, world.pos.z) ||
         inCinema(world.pos.x, world.pos.z) ||
         near >= 0)
     )
@@ -297,7 +311,7 @@ function lobby() {
   show(
     "Orbit / Shared lounge",
     "Join the room",
-    `Up to 8 players on this deployment. <b>Joining turns on your mic if access is allowed.</b> Nearby players can hear you immediately. Press V to mute, or decline and keep playing. Voice connects directly or through a relay. Missions stay personal.<br><br><label>Display name<input id="pilot" maxlength="20" placeholder="Guest" autocomplete="off"></label>`,
+    `Up to 8 players on this deployment. <b>Joining turns on your mic if access is allowed.</b> Nearby players can hear you immediately. Press V to mute, or decline and keep playing. Voice connects directly or through a relay. The DJ console controls party music and lights for everyone. Use ♫ to mute locally.<br><br><label>Display name<input id="pilot" maxlength="20" placeholder="Guest" autocomplete="off"></label>`,
     [
       [
         "Join room　↗",
@@ -307,6 +321,7 @@ function lobby() {
           const name = input.value.trim() || input.placeholder;
           button.disabled = true;
           $("hint").textContent = "Connecting…";
+          music.unlock();
           const error = await world.crew.join(name, (slot) => {
             world.vista(0);
             world.pos.x = [0, -1.6, 1.6, -3, 3, -1.6, 1.6, 0][slot - 1];
@@ -375,7 +390,15 @@ function frame(ms) {
   frozen = panel.open;
   let dt = last ? (ms - last) / 1000 : 0;
   last = ms;
-  near = world.tick(ms / 1000, dt, panel.open, target, done, music.pulse());
+  near = world.tick(
+    ms / 1000,
+    dt,
+    panel.open,
+    target,
+    done,
+    music.pulse(),
+    music.time(),
+  );
   if (started) {
     if (done.has(target) && done.size < 8)
       target = world.gates.findIndex((_, i) => !done.has(i));
@@ -407,15 +430,19 @@ function frame(ms) {
               : "Follow the violet route · Map for fast travel") +
         "</span>";
     }
-    let action = library
-      ? "E　Read books"
-      : cinema
-        ? "E　Now showing"
-        : near >= 0
-          ? "E　" + (done.has(near) ? "Replay " : "Open ") + missions[near][0]
-          : done.size === 8
-            ? "E　Launch check"
-            : "E　Face " + missions[target][0];
+    let action = world.atDeck()
+      ? music.active
+        ? "E　Stop party"
+        : "E　Start party"
+      : library
+        ? "E　Read books"
+        : cinema
+          ? "E　Now showing"
+          : near >= 0
+            ? "E　" + (done.has(near) ? "Replay " : "Open ") + missions[near][0]
+            : done.size === 8
+              ? "E　Launch check"
+              : "E　Face " + missions[target][0];
     if (matchMedia("(pointer:coarse)").matches) action = action.slice(2);
     if (call.textContent !== action) call.textContent = action;
   }
