@@ -1,3 +1,4 @@
+import { inLibrary, readBook } from "./library.js";
 import { inCinema, programme } from "./cinema.js";
 import { missions, lab } from "./labs.js";
 import { club } from "./club.js";
@@ -73,6 +74,7 @@ function map() {
       ["◌   Observation deck", () => visit(1)],
       ["⇄   Sync Engine", () => visit(2)],
       ["▶   Cinema", () => visit(3)],
+      ["▥   Library", () => visit(4)],
     ].concat(
       world.gates
         .map(({ name }, i) => [
@@ -154,12 +156,33 @@ function finish() {
   return;
 }
 function interact() {
-  if (inCinema(world.pos.x, world.pos.z)) return programme(show, panel, music);
+  if (inLibrary(world.pos.x, world.pos.z))
+    return readBook(show, panel, world.volume());
+  if (inCinema(world.pos.x, world.pos.z))
+    return programme(show, panel, music, world, leave);
   if (near >= 0) begin(near);
   else if (done.size === 8) begin(8);
   else navigate(target);
 }
 call.onclick = interact;
+let anchor;
+const view = $("view");
+view.addEventListener("pointerdown", (e) => {
+  anchor = [e.clientX, e.clientY];
+});
+view.addEventListener("pointerup", (e) => {
+  if (
+    !anchor ||
+    !inLibrary(world.pos.x, world.pos.z) ||
+    Math.hypot(anchor[0] - e.clientX, anchor[1] - e.clientY) > 9
+  )
+    return;
+  let j = world.volume(
+    (2 * e.clientX) / innerWidth - 1,
+    1 - (2 * e.clientY) / innerHeight,
+  );
+  if (Number.isInteger(j)) readBook(show, panel, j);
+});
 addEventListener("keydown", (e) => {
   if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
   let k = e.key.toLowerCase();
@@ -194,7 +217,7 @@ let last = 0,
   frozen = false;
 addEventListener("resize", () => (frozen = false));
 function frame(ms) {
-  if (panel.open && frozen) {
+  if (panel.open && (frozen || panel.classList.contains("screening"))) {
     last = 0;
     requestAnimationFrame(frame);
     return;
@@ -211,11 +234,14 @@ function frame(ms) {
     let score = done.size + "/8　" + points + " XP";
     if ($("score").textContent !== score) $("score").textContent = score;
     const cinema = inCinema(world.pos.x, world.pos.z);
-    let heading = cinema
-      ? "Orbit Cinema"
-      : done.size === 8
-        ? "Launch check"
-        : missions[target][0] + "　" + Math.round(d) + " m";
+    let library = inLibrary(world.pos.x, world.pos.z);
+    let heading = library
+      ? "Library"
+      : cinema
+        ? "Orbit Cinema"
+        : done.size === 8
+          ? "Launch check"
+          : missions[target][0] + "　" + Math.round(d) + " m";
     if ($("goal").dataset.h !== heading) {
       $("goal").dataset.h = heading;
       $("goal").innerHTML =
@@ -226,16 +252,20 @@ function frame(ms) {
           ? "All routes online"
           : cinema
             ? "Screen 01 · Choose a film"
-            : "Follow the violet route · Map for fast travel") +
+            : library
+              ? "Aim at a cover or browse the shelf"
+              : "Follow the violet route · Map for fast travel") +
         "</span>";
     }
-    let action = cinema
-      ? "E　Now showing"
-      : near >= 0
-        ? "E　" + (done.has(near) ? "Replay " : "Open ") + missions[near][0]
-        : done.size === 8
-          ? "E　Launch check"
-          : "E　Face " + missions[target][0];
+    let action = library
+      ? "E　Read books"
+      : cinema
+        ? "E　Now showing"
+        : near >= 0
+          ? "E　" + (done.has(near) ? "Replay " : "Open ") + missions[near][0]
+          : done.size === 8
+            ? "E　Launch check"
+            : "E　Face " + missions[target][0];
     if (matchMedia("(pointer:coarse)").matches) action = action.slice(2);
     if (call.textContent !== action) call.textContent = action;
   }

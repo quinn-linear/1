@@ -1,3 +1,4 @@
+import { library } from "./library.js";
 import { cinema } from "./cinema.js";
 import { architecture, glass } from "./materials.js";
 import { observatory } from "./observatory.js";
@@ -51,6 +52,7 @@ export function level(scene, names) {
   for (let k of [-14, 0, 14])
     for (let n of [-21, 21]) {
       if (k === -14 && n === -21) cinema(box, panel, walls);
+      else if (k === -14 && n === 21) library(box, panel);
       else if (k !== 14) wall(n, k, true, 14, true);
       else if (n > 0) {
         walls.push([20.28, 21.5, 6.5, 21.5]);

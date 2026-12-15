@@ -153,7 +153,7 @@ export function arena(names) {
         let id = u * 100 + v;
         if (
           u < -38 ||
-          u > 20 ||
+          u > 34 ||
           Math.abs(v) > 20 ||
           seen.has(id) ||
           blocked(u, v) ||
@@ -188,8 +188,8 @@ export function arena(names) {
     let c = radar;
     c.clearRect(0, 0, 156, 156);
     c.save();
-    c.translate(100, 78);
-    c.scale(2.48, 2.48);
+    c.translate(82, 78);
+    c.scale(1.92, 1.92);
     c.fillStyle = "#555a74";
     for (let [l, r, t, b] of walls) c.fillRect(l, t, r - l, b - t);
     c.strokeStyle = "#aca8ff";
@@ -307,7 +307,11 @@ export function arena(names) {
     reset();
     vertical = 0;
     grounded = true;
-    if (place === 3) {
+    if (place === 4) {
+      pos.set(26, 1.66, -14);
+      yaw = Math.PI / 2;
+      pitch = 0.18;
+    } else if (place === 3) {
       pos.set(-26, 1.66 + terrace(-26, -14), -14);
       yaw = -Math.PI / 2;
       pitch = 0.15;
@@ -322,6 +326,49 @@ export function arena(names) {
       pitch = place === 1 ? 0.055 : 0.22;
     }
   }
+  function project(surface) {
+    reset();
+    const seat = new T.PerspectiveCamera(50, 1, 0.06, 320);
+    seat.position.set(-26, 4.82, -14);
+    seat.lookAt(-38.9, 4.82, -14);
+    function fit() {
+      const w = innerWidth,
+        h = innerHeight;
+      const width = Math.min(
+        w * 0.96,
+        (Math.min(h - 84, h * 0.75) * 12.95) / 7.28,
+      );
+      seat.aspect = w / h;
+      seat.fov = T.MathUtils.radToDeg(
+        2 * Math.atan((12.95 * h) / (2 * 12.9 * width)),
+      );
+      seat.updateProjectionMatrix();
+      seat.updateMatrixWorld();
+      const tl = new T.Vector3(-38.9, 8.46, -7.525).project(seat),
+        br = new T.Vector3(-38.9, 1.18, -20.475).project(seat);
+      Object.assign(surface.style, {
+        left: ((tl.x + 1) * w) / 2 + "px",
+        top: ((1 - tl.y) * h) / 2 + "px",
+        width: ((br.x - tl.x) * w) / 2 + "px",
+        height: ((tl.y - br.y) * h) / 2 + "px",
+      });
+      renderer.render(scene, seat);
+    }
+    fit();
+    addEventListener("resize", fit);
+    return () => {
+      removeEventListener("resize", fit);
+      renderer.render(scene, cam);
+    };
+  }
+  function volume(x = 0, y = 0) {
+    let ray = new T.Raycaster();
+    ray.setFromCamera(new T.Vector2(x, y), cam);
+    return ray
+      .intersectObjects(scene.children, false)
+      .find((hit) => Number.isInteger(hit.object.userData.volume))?.object
+      .userData.volume;
+  }
   vista(0);
-  return { tick, face, gates, pos, travel, vista };
+  return { tick, face, gates, pos, travel, vista, project, volume };
 }

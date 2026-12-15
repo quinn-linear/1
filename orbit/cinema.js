@@ -99,41 +99,88 @@ const films = [
   ["Intro to Linear", "9Q5BoiIFBiY"],
   ["Karri’s keynote", "OrNyBV2QYpE"],
 ];
-export function programme(show, panel, music) {
-  let online = /^https?:$/.test(location.protocol);
-  function play([name, id]) {
-    if (document.getElementById("music").textContent.includes("On")) music();
-    let url = "https://www.youtube.com/watch?v=" + id;
-    if (!online) {
-      window.open(url, "_blank", "noopener");
+export function programme(show, panel, music, world, leave) {
+  function play([name, id], file) {
+    if (!file && location.protocol === "file:") {
+      show(
+        "Orbit Cinema",
+        "Start the local cinema",
+        "YouTube needs a web address. Extract the cinema package and run <b>python3 launch.py</b> (Windows: <b>py launch.py</b>). Choose Cinema in the browser it opens.",
+        [["Back to films", menu]],
+      );
       return;
     }
-    show("Orbit Cinema", name, "", [["Back to programme", menu]]);
+    const restoreMusic = document
+      .getElementById("music")
+      .textContent.includes("On");
+    if (restoreMusic) music();
     panel.className = "screening";
-    let player = document.createElement("iframe");
+    panel.innerHTML =
+      '<div class="projection"><iframe allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><nav><button id=films>‹ Films</button><button id=stop>Leave seat</button></nav>';
+    let player = panel.querySelector("iframe");
+    if (file) {
+      const video = document.createElement("video");
+      video.controls = true;
+      video.playsInline = true;
+      video.autoplay = true;
+      player.replaceWith(video);
+      player = video;
+    }
     player.title = name;
-    player.src =
-      "https://www.youtube-nocookie.com/embed/" + id + "?playsinline=1";
-    player.referrerPolicy = "strict-origin-when-cross-origin";
-    player.allow = "encrypted-media; picture-in-picture; fullscreen";
-    player.allowFullscreen = true;
-    let section = panel.querySelector("section");
-    section.prepend(player);
-    let link = document.createElement("a");
-    link.href = url;
-    link.target = "_blank";
-    link.rel = "noopener";
-    link.textContent = "Watch on YouTube ↗";
-    section.append(link);
+    player.src = file
+      ? URL.createObjectURL(file)
+      : "https://www.youtube-nocookie.com/embed/" +
+        id +
+        "?playsinline=1&autoplay=1&origin=" +
+        encodeURIComponent(location.origin);
+    let stop = world.project(panel.querySelector(".projection"));
+    function end() {
+      if (file) {
+        player.pause();
+        URL.revokeObjectURL(player.src);
+      }
+      player.remove();
+      stop();
+      panel.oncancel = cancel;
+      if (restoreMusic) music();
+    }
+    let cancel = panel.oncancel;
+    panel.oncancel = (e) => {
+      e.preventDefault();
+      end();
+      leave();
+    };
+    panel.querySelector("#stop").onclick = () => {
+      end();
+      leave();
+    };
+    panel.querySelector("#films").onclick = () => {
+      end();
+      menu();
+    };
+    panel.querySelector("#stop").focus();
   }
   function menu() {
     show(
       "Screen 01  /  Orbit Cinema",
       "Now showing",
-      online
-        ? "Choose a film. Internet required."
-        : "Opens YouTube in a new tab. Internet required.",
-      films.map((f) => ["▶  " + f[0] + (online ? "" : " ↗"), () => play(f)]),
+      "Streaming requires internet. Local videos stay on your device.",
+      [
+        ...films.map((f) => ["▶  " + f[0], () => play(f)]),
+        [
+          "Play a local video…",
+          () => {
+            let input = document.createElement("input");
+            input.type = "file";
+            input.accept = "video/*";
+            input.onchange = () => {
+              let f = input.files[0];
+              if (f) play([f.name], f);
+            };
+            input.click();
+          },
+        ],
+      ],
     );
   }
   menu();

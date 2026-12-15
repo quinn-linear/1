@@ -6,4 +6,6 @@ WASD moves, Shift boosts, Space jumps, drag or use arrow keys to look, E interac
 
 On touch screens, steer with the left stick, drag to look and tap ↑ to jump. The map links to the central orb, observation deck and Sun Engine. Tap a card and then its destination instead of dragging on mobile. Music starts only on request.
 
-Cinema: enter from the west side of Issues or select Cinema on the map. Press E or tap Now showing. The downloaded file opens the selected YouTube page; over HTTP(S) it offers an embedded player and direct link. Video requires internet access.
+Cinema: extract the package and run python3 launch.py (Windows: py launch.py) from the extracted folder. This starts a loopback-only server for Orbit.html and opens the game. Keep it running until finished; Ctrl+C stops it. Alternatively serve Orbit.html from an HTTP(S) static site. Select Map → Cinema → Now showing. YouTube requires internet access and embedding permission. Opening the HTML directly still supports the rest of the game.
+
+Library: Map → Library, then E to browse or aim at a book cover and press E to open it. Reading notes work offline. Original posts require internet.

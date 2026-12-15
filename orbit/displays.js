@@ -20,6 +20,7 @@ export const colors = [
   "#75dcac",
 ];
 export function screen(title, index, complete = false) {
+  if (index === 0 || index === 7) return workbench(index === 7, complete);
   let sheet = document.createElement("canvas");
   sheet.width = 1280;
   sheet.height = 720;
@@ -165,30 +166,7 @@ export function screen(title, index, complete = false) {
     type(meta, 991, y + 45, 19, dim);
     avatar(1216, y + 37, i % 3);
   }
-  if (index === 0 || index === 7) {
-    rect(334, 225, 895, 340, "#1b1c27");
-    type("✦   Linear Agent", 376, 288, 32, accent, 650);
-    type(
-      index ? "Review the invite fix" : "What should we discuss first?",
-      376,
-      357,
-      35,
-    );
-    type(
-      index
-        ? "WEB-42     +24   −6      1 test failed"
-        : "＋   Context      /      Aurora",
-      376,
-      452,
-      25,
-      dim,
-    );
-    rect(373, 489, 115, 51, "#343648");
-    type(index ? "Code" : "Chat", 397, 524, 24);
-    rect(1140, 486, 55, 55, accent);
-    type("↑", 1155, 525, 32, base);
-    type("Recent    /    Launch readiness", 338, 640, 26, dim);
-  } else if (index === 5) {
+  if (index === 5) {
     for (let i = 0; i < 10; i++) rect(605 + i * 65, 235, 2, 390, line);
     ["Discovery", "Build", "Beta", "Launch"].forEach((s, i) => {
       type(s, 337, 298 + i * 95);
@@ -268,4 +246,164 @@ export function placard(text, color, sub = "") {
   let t = new T.CanvasTexture(el);
   t.colorSpace = T.SRGBColorSpace;
   return t;
+}
+
+function workbench(code, done) {
+  let el = document.createElement("canvas");
+  el.width = 2146;
+  el.height = 1152;
+  let c = el.getContext("2d");
+  const white = "#eef0f3",
+    muted = "#a1a4ad",
+    edge = "#26272a",
+    bg = "#0e0f10";
+  function box(x, y, w, h, col, r = 0) {
+    c.fillStyle = col;
+    c.beginPath();
+    c.roundRect(x, y, w, h, r);
+    c.fill();
+  }
+  function text(s, x, y, col = white, size = 21, bold = 450) {
+    c.fillStyle = col;
+    c.font = bold + " " + size + "px system-ui";
+    c.fillText(s, x, y);
+  }
+  function chip(s, x, y, w, active = false) {
+    box(x, y, w, 45, edge, 23);
+    box(x + 1, y + 1, w - 2, 43, active ? "#28292b" : "#18191b", 22);
+    text(s, x + 16, y + 30, white, 19);
+  }
+  box(0, 0, 2146, 1152, "#090a0b");
+  box(75, 0, 1, 1152, edge);
+  for (let [x, w] of [
+    [460, 574],
+    [1048, 1086],
+  ]) {
+    box(x, 12, w, 1126, edge, 20);
+    box(x + 1, 13, w - 2, 1124, bg, 19);
+    box(x, 88, w, 1, edge);
+  }
+  box(12, 214, 52, 52, "#191a1b", 12);
+  ["◍", "⌂", "▱", "◈", "⑂", "⌕"].forEach((s, i) =>
+    text(s, 26, 59 + i * 61, i === 3 ? white : muted, 26),
+  );
+  text("Workbench", 108, 57);
+  text("☷    ⌕    ＋", 309, 57, muted);
+  text("⌘  Live trip experience", 110, 124, "#7fd8dd");
+  ["Location sync notes", "Reconnect behavior", "Rollout plan"].forEach(
+    (s, i) => text("├   " + s, 116, 174 + i * 49, muted),
+  );
+  box(95, 301, 345, 46, "#191a1c", 10);
+  text("▢   Fix stale pickup ETA", 111, 332);
+  text("⚒   Refresh trip state", 110, 381, muted);
+  text("⑂", 399, 331, "#44c178");
+  text("⑂", 399, 381, "#44c178");
+  for (let y of [768, 1021, 1071]) box(76, y, 383, 1, edge);
+  text("Working  2  ▾", 108, 820, muted);
+  text("░  Handle rapid reconnects", 109, 869, muted);
+  text("░  Add trip-sync coverage", 109, 920, muted);
+  text("Snoozed  3   ›", 109, 1053, muted);
+  text("Done  6   ›", 109, 1104, muted);
+  text("◍  Fix stale pickup ETA", 491, 57);
+  box(555, 123, 448, 149, "#1b1c1e", 20);
+  [
+    "Refresh the trip after reconnecting.",
+    "Update the driver location and ETA",
+    "without resetting the map.",
+  ].forEach((s, i) => text(s, 574, 165 + i * 38, white, 23));
+  text("Worked for 2m 14s   ▸", 491, 352, muted, 23);
+  [
+    "I’ll fetch the latest trip state, then resume live",
+    "location updates.",
+    "",
+    "Ran pnpm test trip-sync",
+    "",
+    "Updated tripSync.tsx and added",
+    "reconnect coverage.",
+  ].forEach((s, i) => text(s, 491, 410 + i * 38, i === 3 ? muted : white, 22));
+  box(479, 1041, 537, 72, "#1b1c1e", 36);
+  text("Reply…", 506, 1086, muted, 22);
+  text("＋    0:08  ■", 857, 1086, muted);
+  text("⑂", 1081, 57, "#35c16b", 25);
+  text("Refresh trip state after reconnect", 1118, 57);
+  text("↗     ×", 2028, 57, muted);
+  chip("Overview", 1066, 108, 113, true);
+  chip("Guide", 1186, 108, 88);
+  chip("Diff", 1281, 108, 71);
+  chip("Cloudflare web preview   ⌄", 1466, 108, 293);
+  chip("Autopilot On", 1770, 108, 168);
+  chip("↗  Agent", 1950, 108, 151);
+  text("Refresh trip state after reconnect", 1085, 230, white, 38, 640);
+  text("●  Didier Catz", 1085, 280);
+  text(
+    "master ← didier/ride-4262-refresh-trip-on-reconnect",
+    1248,
+    280,
+    muted,
+    19,
+  );
+  ["Status", "Autopilot", "Risk", "Checks", "Branch"].forEach((s, i) => {
+    let x = 1084 + i * 178;
+    text(s, x, 352, muted, 18);
+    chip(
+      [
+        done ? "✓  Done" : "⑂  Open",
+        "◉ Working",
+        "◈ High risk",
+        "✓ Passed",
+        "◉ Up to date",
+      ][i],
+      x,
+      368,
+      153,
+    );
+  });
+  text(
+    "Refreshes the active trip before live updates resume. Keeps the current map",
+    1084,
+    487,
+    white,
+    23,
+  );
+  text("position unchanged.", 1084, 526, white, 23);
+  for (let i = 0; i < 2; i++) {
+    let x = 1086 + i * 505;
+    box(x, 567, 502, 285, "#18191b", 10);
+    text(i ? "After" : "Before", x + 20, 601);
+    box(x + 20, 638, 463, 188, "#28292b", 10);
+    text(
+      i
+        ? "Driver en-route                        Arrives 8m"
+        : "●  App Disconnected                  Reconnect",
+      x + 38,
+      685,
+      white,
+      17,
+    );
+    box(x + 20, 715, 463, 111, "#dae1dc");
+    c.save();
+    c.beginPath();
+    c.rect(x + 20, 715, 463, 111);
+    c.clip();
+    for (let j = 0; j < 13; j++) {
+      c.strokeStyle = j === 5 ? "#93b9e4" : "#fafafa";
+      c.lineWidth = j === 5 ? 11 : 6;
+      c.beginPath();
+      c.moveTo(x + j * 47, 695);
+      c.lineTo(x + j * 47 + (j % 2 ? 140 : -130), 850);
+      c.stroke();
+    }
+    c.restore();
+  }
+  box(1086, 878, 1010, 257, "#151618", 18);
+  text("◍  Linear Review", 1110, 922);
+  text("Bugs", 1110, 995, muted);
+  text(
+    "○  Overlapping reconnects can apply an older trip snapshot",
+    1110,
+    1074,
+  );
+  let tex = new T.CanvasTexture(el);
+  tex.colorSpace = T.SRGBColorSpace;
+  return tex;
 }

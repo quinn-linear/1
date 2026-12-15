@@ -522,22 +522,48 @@
       }
     }
     .screening {
-      width: min(94vw, 1200px);
-      padding: 14px;
-      background: #08090b;
+      position: fixed;
+      inset: 0;
+      margin: 0;
+      width: 100vw;
+      max-width: none;
+      height: 100dvh;
+      max-height: none;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+      padding: 0;
+      overflow: hidden;
     }
-    .screening h1 {
-      font-size: 20px;
+    .screening::backdrop {
+      background: transparent;
     }
-    .screening iframe {
+    .projection {
+      position: fixed;
+      background: black;
+    }
+    .projection video,
+    .projection iframe {
+      display: block;
       width: 100%;
-      aspect-ratio: 16/9;
-      max-height: 65dvh;
+      height: 100%;
       border: none;
     }
-    .screening a {
-      color: #bec7ff;
-      padding: 7px;
+    .screening nav {
+      position: fixed;
+      bottom: 4px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 10px;
+      white-space: nowrap;
+    }
+    .screening nav button {
+      font-size: 13px;
+      padding: 6px 14px;
+    }
+    body:has(.screening[open]) header {
+      display: none;
     }
   </style>
   <body>
