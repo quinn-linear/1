@@ -1,6 +1,37 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { reef, duration, habitats } from "./reef.mjs";
+import { reef, duration, habitats, radius } from "./reef.mjs";
+test("portrait and landscape ripples hit equally far in every direction", () => {
+  for (const [width, height] of [
+    [378, 719],
+    [832, 296],
+    [600, 600],
+  ]) {
+    const r = reef("rings");
+    r.ringScale = Math.sqrt(height / width);
+    const pixels = (radius * Math.sqrt(width * height)) / 600;
+    r.animals.length = 0;
+    for (const angle of [0, Math.PI / 2, Math.PI / 4])
+      for (const delta of [-1, 1]) {
+        const dx = ((pixels + delta) * Math.cos(angle) * 600) / width,
+          dy = ((pixels + delta) * Math.sin(angle) * 600) / height;
+        assert.equal(r.inRange(dx, dy, radius), delta < 0);
+        r.animals.push({
+          type: 3,
+          x: 300 + dx,
+          y: 300 + dy,
+          phase: 0,
+          speed: 0,
+        });
+      }
+    r.drop(300, 300);
+    for (let i = 0; i < 20; i++) r.step();
+    assert.deepEqual(
+      r.animals.map((a) => !!a.until),
+      [true, false, true, false, true, false],
+    );
+  }
+});
 test("each habitat introduces a species and can be cleared within the clock", () => {
   for (const [i, h] of habitats.entries()) {
     const r = reef("expedition:" + i, i);

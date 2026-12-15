@@ -37,7 +37,15 @@ export function reef(seed, level = 0) {
     if (level && i % 3 === 1) a.type = 3 + (Math.floor(i / 3) % level);
     animals.push(a);
   }
+  // Inverse projection keeps circles round on screen and preserves their
+  // area in reef coordinates. The square board uses a scale of one.
   const game = {
+    ringScale: 1,
+    inRange(dx, dy, reach) {
+      return (
+        (dx / game.ringScale) ** 2 + (dy * game.ringScale) ** 2 <= reach ** 2
+      );
+    },
     level,
     animals,
     waves,
@@ -95,7 +103,7 @@ export function reef(seed, level = 0) {
       for (const a of animals) {
         if (
           a.until > game.t ||
-          Math.hypot(a.px - w.x, a.py - w.y) > w.reach * Math.min(1, age / 20)
+          !game.inRange(a.px - w.x, a.py - w.y, w.reach * Math.min(1, age / 20))
         )
           continue;
         const { px: x, py: y, type, bright } = a,

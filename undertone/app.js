@@ -37,6 +37,7 @@ function resize() {
     sea.height = y;
   }
   ctx.setTransform(x / 600, 0, 0, y / 600, 0, 0);
+  r.ringScale = Math.sqrt(height / width);
   paint(ctx, r, aim, r.t);
 }
 new ResizeObserver(resize).observe(sea);
@@ -303,7 +304,7 @@ function start() {
   $("best").textContent = fmt(data.best[key] || 0);
   hud();
   hint();
-  paint(ctx, r, aim, 0);
+  resize();
 }
 function sound() {
   audio.mute(data.muted);
@@ -807,7 +808,6 @@ function tick(now) {
   if (r.done) finish();
 }
 start();
-resize();
 function begin(silent, skip = false) {
   $("welcome").close();
   data.introSeen = true;

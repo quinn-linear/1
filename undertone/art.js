@@ -198,8 +198,7 @@ const rays = Array.from({ length: 14 }, (_, i) => [
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 export function paint(c, r, aim, frame) {
   c.clearRect(0, 0, 600, 600);
-  // Spread the original Daily coordinates across the viewport. Only area-of-effect
-  // rings follow the board projection; creatures, sights and text keep their shape.
+  // Positions fill the viewport; local shapes compensate for its aspect ratio.
   const ratio = c.canvas.width / c.canvas.height,
     scale = Math.min(1.35, Math.sqrt(Math.max(ratio, 1 / ratio)));
   const sx = scale / Math.max(1, ratio),
@@ -226,15 +225,17 @@ export function paint(c, r, aim, frame) {
       s,
       s,
     );
+  function ringSpace(x, y) {
+    c.save();
+    c.translate(x, y);
+    c.scale(r.ringScale, 1 / r.ringScale);
+  }
   const targeting = aim && r.canDrop;
   if (targeting) {
     c.lineWidth = 1;
     c.beginPath();
     for (const a of r.animals) {
-      if (
-        a.until > r.t ||
-        (aim.x - a.px) ** 2 + (aim.y - a.py) ** 2 > radius ** 2
-      )
+      if (a.until > r.t || !r.inRange(aim.x - a.px, aim.y - a.py, radius))
         continue;
       c.moveTo(aim.x, aim.y);
       c.lineTo(a.px, a.py);
@@ -270,20 +271,22 @@ export function paint(c, r, aim, frame) {
       surge = w.depth > 1 && (w.depth - 1) % 4 === 0;
     const col = surge ? "#ffcf78" : colors[w.type] || "#ddffff";
     const reach = w.reach * Math.min(1, u * 1.3);
+    ringSpace(w.x, w.y);
     c.globalAlpha = 1 - u;
     c.lineWidth = surge ? 3 : 1.7;
-    circle(c, w.x, w.y, reach, col + "11", col);
+    circle(c, 0, 0, reach, col + "11", col);
     c.globalAlpha = (1 - u) * 0.5;
     c.lineWidth = 1;
-    circle(c, w.x, w.y, reach * 0.78, null, col);
+    circle(c, 0, 0, reach * 0.78, null, col);
     if (surge) {
       c.beginPath();
       for (const [x, y] of rays) {
-        c.moveTo(w.x + x * reach * 0.85, w.y + y * reach * 0.85);
-        c.lineTo(w.x + x * reach * 1.15, w.y + y * reach * 1.15);
+        c.moveTo(x * reach * 0.85, y * reach * 0.85);
+        c.lineTo(x * reach * 1.15, y * reach * 1.15);
       }
       c.stroke();
     }
+    c.restore();
   }
   c.font = "bold 14px system-ui";
   c.textAlign = "center";
@@ -329,7 +332,9 @@ export function paint(c, r, aim, frame) {
   c.globalCompositeOperation = "source-over";
   if (targeting) {
     c.lineWidth = 1.5;
-    circle(c, aim.x, aim.y, radius, "#dcfffa0a", "#c2fff5ad");
+    ringSpace(aim.x, aim.y);
+    circle(c, 0, 0, radius, "#dcfffa0a", "#c2fff5ad");
+    c.restore();
     c.save();
     c.translate(aim.x, aim.y);
     c.scale(sx, sy);
