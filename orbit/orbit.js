@@ -75,6 +75,7 @@ function map() {
     [
       ["◉   Central orb", () => visit(0)],
       ["✧   Orbit (26) canopy", () => visit(9)],
+      ["✦   Angel detail", () => visit(10)],
       ["◌   Observation deck", () => visit(1)],
       ["⇄   Sync Engine", () => visit(2)],
       ["▶   Cinema", () => visit(3)],

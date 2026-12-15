@@ -1,3 +1,4 @@
+import { angel, limestone } from "./angel.js";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 const tau = Math.PI * 2;
@@ -27,109 +28,6 @@ function cushion(radius, y, start, length, w, h) {
     p.setXYZ(i, d * Math.cos(a), y + p.getY(i), d * Math.sin(a));
   }
   geo.computeVertexNormals();
-  return geo;
-}
-function angel() {
-  const parts = [];
-  function add(g, x, y, z, rx = 0, ry = 0, rz = 0) {
-    g.rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z);
-    parts.push(g.index ? g.toNonIndexed() : g);
-  }
-  function oval(x, y, z, a, b, c, tilt = 0) {
-    add(new T.SphereGeometry(1, 12, 9).scale(a, b, c), x, y, z, 0, 0, tilt);
-  }
-  function curve(points, r) {
-    let path = new T.CatmullRomCurve3(points.map((v) => new T.Vector3(...v)));
-    add(new T.TubeGeometry(path, 14, r, 6), 0, 0, 0);
-  }
-  // Fluted drapery with a narrower waist and a gathered hem.
-  let robe = new T.LatheGeometry(
-    [
-      [0.42, 0.03],
-      [0.45, 0.08],
-      [0.42, 0.17],
-      [0.35, 0.65],
-      [0.29, 1.1],
-      [0.26, 1.33],
-      [0.36, 1.62],
-      [0.34, 1.74],
-      [0.18, 1.84],
-      [0.1, 1.87],
-    ].map((v) => new T.Vector2(...v)),
-    84,
-  );
-  let p = robe.attributes.position;
-  for (let j = 0; j < p.count; j++) {
-    let x = p.getX(j),
-      y = p.getY(j),
-      z = p.getZ(j),
-      a = Math.atan2(z, x),
-      k =
-        1 +
-        0.095 * Math.sin(17 * a + y * 1.9) +
-        0.031 * Math.sin(9 * a - 3 * y);
-    p.setXYZ(j, x * k + 0.04 * Math.sin(y * 3), y, z * k * 0.82);
-  }
-  robe.computeVertexNormals();
-  add(robe, 0, 0, 0);
-  oval(0, 1.89, 0, 0.128, 0.21, 0.132);
-  oval(0, 2.115, 0.056, 0.204, 0.257, 0.199);
-  oval(0, 2.179, -0.024, 0.232, 0.239, 0.218);
-  oval(0, 2.103, 0.246, 0.027, 0.059, 0.034);
-  oval(0, 2.025, 0.234, 0.047, 0.013, 0.015);
-  for (let s of [-1, 1]) {
-    for (let j = 0; j < 7; j++) {
-      let a = j * 0.41;
-      oval(
-        s * (0.18 + 0.021 * Math.cos(a)),
-        2.19 - j * 0.062,
-        0.088 + 0.048 * Math.sin(a),
-        0.058,
-        0.085,
-        0.072,
-        s * 0.17,
-      );
-    }
-    oval(0.079 * s, 2.155, 0.227, 0.06, 0.016, 0.023, -0.13 * s);
-    oval(0.076 * s, 2.125, 0.23, 0.032, 0.01, 0.013);
-    oval(s * 0.325, 1.6, 0, 0.135, 0.244, 0.157, 0.18 * s);
-    curve(
-      [
-        [s * 0.355, 1.68, 0],
-        [s * 0.41, 1.35, 0.105],
-        [s * 0.275, 1.24, 0.283],
-        [s * 0.06, 1.44, 0.33],
-      ],
-      0.083,
-    );
-    oval(s * 0.053, 1.484, 0.345, 0.051, 0.115, 0.052, 0.31 * s);
-    for (let j = 0; j < 14; j++) {
-      let f = j / 13;
-      let tip = s * (0.53 + 0.64 * Math.sin(f * 1.89)),
-        top = 2.77 - 1.64 * f;
-      curve(
-        [
-          [s * 0.21, 1.59 - 0.43 * f, -0.15],
-          [s * 0.48, 1.92 - 0.73 * f, -0.27],
-          [tip * 0.94, top - 0.24, -0.29 - 0.08 * f],
-          [tip, top, -0.23],
-        ],
-        0.087 - 0.028 * f,
-      );
-      oval(tip, top - 0.075, -0.23, 0.064, 0.155, 0.058, -s * 0.29);
-    }
-    for (let j = 0; j < 6; j++)
-      curve(
-        [
-          [s * 0.29, 1.63 - j * 0.048, -0.17],
-          [s * 0.57, 2.07 - j * 0.105, -0.133],
-          [s * (0.55 + 0.064 * j), 2.57 - j * 0.13, -0.145],
-        ],
-        0.056,
-      );
-  }
-  let geo = mergeGeometries(parts);
-  parts.forEach((g) => g.dispose());
   return geo;
 }
 function banner(scene) {
@@ -199,8 +97,7 @@ function banner(scene) {
 }
 export function lounge(scene, box, walls) {
   let linen = new T.MeshLambertMaterial({ color: 0xeee8dc }),
-    base = new T.MeshLambertMaterial({ color: 0x373741 }),
-    stone = new T.MeshLambertMaterial({ color: 0xc8bba6 });
+    base = new T.MeshLambertMaterial({ color: 0x373741 });
   let cushions = [],
     plinths = [];
   for (let k = 0; k < 4; k++) {
@@ -226,7 +123,8 @@ export function lounge(scene, box, walls) {
     scene.add(new T.Mesh(mergeGeometries(pieces), mat));
     pieces.forEach((g) => g.dispose());
   }
-  const figure = angel();
+  const figure = angel(),
+    stone = limestone(figure);
   for (let s of [-1, 1]) {
     const x = s * 2.3,
       z = 5.56;

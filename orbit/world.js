@@ -318,7 +318,11 @@ export function arena(names) {
     reset();
     vertical = 0;
     grounded = true;
-    if (place === 9) {
+    if (place === 10) {
+      pos.set(1.83, 1.66, 4.28);
+      yaw = Math.PI - 0.35;
+      pitch = 0.71;
+    } else if (place === 9) {
       pos.set(0, 1.66, 1.72);
       yaw = Math.PI;
       pitch = 0.37;
