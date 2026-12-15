@@ -1,6 +1,14 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import { daily, dayKey, run, limit, categories, type Category } from "./game";
+import {
+  advance,
+  empty,
+  gates,
+  loadProgress,
+  saveProgress,
+  dailyGoal,
+} from "./progress";
 import s from "./press.module.css";
 
 type Deal = {
@@ -81,6 +89,9 @@ export default function Press() {
   const live = useRef<Round | null>(null);
   const answer = useRef<(i: number) => void>(() => {});
   const start = useRef<(d: Deal) => void>(() => {});
+  const [rewards, setRewards] = useState(empty);
+  const [notice, setNotice] = useState("");
+  const progress = useRef(empty);
   const [best, setBest] = useState(0);
   const meter = useRef<HTMLDivElement>(null);
   const audio = useRef<AudioContext | null>(null);
@@ -133,6 +144,7 @@ export default function Press() {
     start.current = (d) => {
       cancelAnimationFrame(frame);
       clearTimeout(transition);
+      setNotice("");
       setBest(record(storage(d)));
       show({ deal: d, index: 0, phase: "ready", deadline: 0 });
     };
@@ -148,7 +160,27 @@ export default function Press() {
       const ok = choice === card.answer;
       const score = r.index + Number(ok);
       tone(ok, r.index);
-      if (ok) setBest(record(storage(r.deal), score));
+      if (ok) {
+        setBest(record(storage(r.deal), score));
+        const before = progress.current;
+        const next = advance(
+          before,
+          dayKey(),
+          r.deal.category,
+          score === r.deal.cards.length,
+        );
+        progress.current = next;
+        saveProgress(next);
+        setRewards(next);
+        const unlocked = categories.find(
+          (cat) =>
+            before.stars < (gates[cat] ?? 0) && next.stars >= (gates[cat] ?? 0),
+        );
+        if (unlocked) setNotice(`${unlocked} unlocked!`);
+        else if (next.crowns.length > before.crowns.length)
+          setNotice(`${r.deal.category} crowned!`);
+        else if (next.today === dailyGoal) setNotice("Daily goal! +5 ★");
+      }
       if (!ok || score === r.deal.cards.length) {
         show({ ...r, choice, phase: ok ? "won" : "over" });
         return;
@@ -180,7 +212,15 @@ export default function Press() {
         start.current(r.deal);
       }
     }
-    start.current(deal("link"));
+    progress.current = loadProgress();
+    setRewards(progress.current);
+    const initial = deal("link");
+    start.current(
+      (gates[initial.category] ?? 0) > progress.current.stars &&
+        initial.rival === undefined
+        ? deal("today")
+        : initial,
+    );
     window.addEventListener("keydown", key);
     return () => {
       cancelAnimationFrame(frame);
@@ -201,7 +241,11 @@ export default function Press() {
   function share() {
     const intent = new URL("https://twitter.com/intent/tweet");
     intent.searchParams.set("text", result);
-    if (location.protocol === "https:") {
+    if (
+      location.protocol === "https:" &&
+      location.hostname !== "localhost" &&
+      location.hostname !== "127.0.0.1"
+    ) {
       const url = new URL("/blink", location.origin);
       url.searchParams.set(d.seed ? "mix" : "day", String(d.seed || d.day));
       if (d.category !== "Mixed") url.searchParams.set("category", d.category);
@@ -211,7 +255,7 @@ export default function Press() {
     window.open(intent.href, "_blank", "noopener,noreferrer");
   }
   return (
-    <main className={s.stage}>
+    <main className={s.stage} data-snow={d.category === "Christmas"}>
       <section className={s.game}>
         <header>
           <h1>
@@ -234,16 +278,44 @@ export default function Press() {
           {categories.map((category) => (
             <button
               key={category}
-              disabled={phase !== "ready" && !ended}
+              disabled={
+                (phase !== "ready" && !ended) ||
+                (gates[category] ?? 0) > rewards.stars
+              }
               aria-pressed={d.category === category}
               onClick={() =>
                 start.current(deal(d.seed ? "mix" : "today", category))
               }
             >
+              {category === "Christmas" ? "🎄 " : ""}
               {category}
+              {rewards.crowns.includes(category)
+                ? " 👑"
+                : (gates[category] ?? 0) > rewards.stars
+                  ? ` · ${gates[category]}★`
+                  : ""}
             </button>
           ))}
         </nav>
+        <div className={s.rewards} aria-live="polite">
+          <strong key={rewards.stars}>★ {rewards.stars}</strong>
+          <span>
+            {notice ||
+              ((rewards.day === dayKey() ? rewards.today : 0) >= dailyGoal
+                ? "Daily goal complete ✓"
+                : `Today ${rewards.day === dayKey() ? rewards.today : 0}/${dailyGoal} · +5 ★`)}
+          </span>
+          <span>
+            👑 {rewards.crowns.length}/{categories.length}
+          </span>
+        </div>
+        {(phase === "ready" || ended) && (
+          <div className={s.hint}>
+            {rewards.stars < 20
+              ? `+1 ★ per correct answer · ${rewards.stars < 5 ? 5 - rewards.stars : 20 - rewards.stars} ★ to ${rewards.stars < 5 ? "Food" : "Sports"}`
+              : "Clear a deck to collect its crown."}
+          </div>
+        )}
         <div className={s.stats}>
           <span>
             {d.category !== "Mixed"

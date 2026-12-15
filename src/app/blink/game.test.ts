@@ -36,3 +36,14 @@ test("category decks reproduce their own daily and shuffled challenges", () => {
     }
   }
 });
+
+import { advance, empty } from "./progress.ts";
+test("stars survive midnight, daily bonus pays once and crowns never duplicate", () => {
+  let p = empty;
+  for (let i = 0; i < 11; i++) p = advance(p, "2026-12-15", "Christmas", false);
+  assert.equal(p.stars, 16);
+  p = advance(p, "2026-12-16", "Christmas", true);
+  assert.equal(p.today, 1);
+  assert.equal(p.stars, 17);
+  assert.deepEqual(advance(p, p.day, "Christmas", true).crowns, ["Christmas"]);
+});

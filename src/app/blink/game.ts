@@ -72,6 +72,66 @@ COURT|A tennis surface|Where trials happen|Grass|Jury|Hall
 BAR|A unit of pressure|A place to get a drink|Pascal|Pub|Cafe
 TICK|A tiny parasite|The sound of a clock|Flea|Chime|Mite`;
 const themes = {
+  Christmas: `STAR|A tree topper|A famous performer|Angel|Actor|Bow
+PRESENT|A wrapped gift|Here right now|Box|Today|Past
+WRAP|Cover a holiday gift|A rolled sandwich|Fold|Taco|Bag
+STOCKING|Hung by the fireplace|Filling store shelves|Sock|Packing|Wreath
+SLEIGH|Santa’s ride|Rhymes with “play”|Cart|Snow|Sled
+CAROL|A festive song|A woman’s first name|Hymn|Alice|Tune
+POLE|Santa’s North ___|A long rod|Star|Stick|Ice
+BELL|A sleigh noisemaker|Calls pupils to class|Horn|Clock|Drum
+PINE|An evergreen tree|Long for something|Fir|Wish|Oak
+LIGHTS|Strung on a tree|Camera, action’s partner|Tinsel|Film|Candles
+SPIRIT|Holiday cheer|A ghost|Joy|Shade|Magic
+SNOW|Falls in winter|White TV static|Ice|Frost|Noise
+CANE|Candy ___|A walking aid|Stick|Crutch|Mint
+CHEER|Festive good mood|Shout in support|Hope|Clap|Smile
+BOW|Tied on a present|Bend after a performance|Ribbon|Knot|Wave
+CRACKER|A pull-apart British Christmas treat|A crisp biscuit|Popper|Cookie|Pie
+ROAST|A holiday main course|A comedy tribute with insults|Ham|Joke|Toast
+HOLLY|Red-berried holiday greenery|A girl’s first name|Tinsel|Grace|Pine
+COLD|Winter temperature|A sniffly illness|Flu|Frost|Chill
+TOAST|Raise a glass|Browned bread|Cheers|Roll|Cake`,
+  Food: `PEAR|A green orchard fruit|Sounds like two of a kind|Apple|Plum|Peach
+ROLL|A small bread bun|Move like a wheel|Loaf|Spin|Bun
+BEET|A red root vegetable|Sounds like a drum pulse|Radish|Carrot|Turnip
+SQUASH|A gourd|A racket sport|Pumpkin|Tennis|Melon
+CHIP|A potato snack|A casino token|Fry|Coin|Crisp
+BATTER|Cake mixture|A baseball hitter|Dough|Pitcher|Cream
+DIP|Salsa, for one|A quick swim|Sauce|Dive|Salsa
+JAM|A fruit preserve|A traffic snarl|Jelly|Queue|Honey
+SPREAD|Butter, for example|Open out wide|Oil|Stretch|Cream
+DATE|A palm fruit|A calendar entry|Fig|Day|Plum
+PEPPER|A table seasoning|Shower with questions|Salt|Ask|Spice
+MINT|A fragrant herb|A coin factory|Basil|Bank|Dill
+WAFFLE|A grid-shaped breakfast|Go back and forth on a decision|Pancake|Waver|Toast
+CHOP|A cut of pork|Slice with quick blows|Steak|Dice|Rib
+CURRY|A spiced dish|To ___ favor|Stew|Seek|Soup
+DRESSING|Salad topping|Putting on clothes|Oil|Changing|Sauce
+SAGE|A culinary herb|A wise person|Thyme|Guru|Mint
+STOCK|Soup base|A share in a company|Broth|Bond|Gravy
+ICING|Cake topping|A hockey violation|Glaze|Foul|Cream
+PUNCH|A party drink|A fist strike|Juice|Kick|Soda`,
+  Sports: `SERVE|Start a tennis point|Bring food to a table|Volley|Wait|Rally
+GOAL|A soccer score|A personal ambition|Kick|Dream|Point
+PITCH|A soccer field|A musical frequency|Court|Tone|Track
+RACKET|A tennis implement|A loud commotion|Bat|Noise|Net
+DRIVE|A long golf shot|Operate a car|Putt|Steer|Chip
+CATCH|Field a fly ball|A hidden drawback|Throw|Risk|Grab
+DRAFT|Player selection event|A rough manuscript|Trade|Copy|Pick
+DRAW|A tied match|Sketch a picture|Tie|Paint|Win
+COURT|Where basketball is played|Where a judge presides|Field|Bench|Gym
+FOUL|A rule violation|Smelling awful|Fault|Sour|Penalty
+BLOCK|Stop a volleyball attack|A city street segment|Save|Road|Spike
+RING|Boxing venue|A piece of jewelry|Arena|Chain|Gym
+CLUB|A golf implement|An association of members|Tee|Group|Ball
+POOL|A cue sport|A place to swim|Darts|Lake|Bath
+DUNK|Slam the ball through the hoop|Dip a cookie in milk|Shoot|Soak|Layup
+TRACK|An oval for runners|A song on a record|Lane|Tune|Field
+BENCH|Where substitutes sit|A long park seat|Stand|Chair|Dugout
+COACH|Leads team practice|A long-distance bus|Captain|Train|Van
+RELAY|A race with a baton|Pass on a message|Sprint|Send|Dash
+MEDAL|An Olympic award|Sounds like “meddle”|Cup|Prize|Trophy`,
   Movies: `UP|A direction|Pixar’s balloon adventure|North|Brave|High
 JAWS|They hold your teeth|Spielberg shark movie|Gums|Reef|Bones
 CARS|Vehicles on a road|Pixar racing movie|Trucks|Speed|Wheels
@@ -166,6 +226,9 @@ export const categories = [
   "Tech",
   "Pop Culture",
   "Music",
+  "Christmas",
+  "Food",
+  "Sports",
 ] as const;
 export type Category = (typeof categories)[number];
 export function run(seed: number, category: Category = "Mixed") {
