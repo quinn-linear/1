@@ -14,7 +14,7 @@ export function terrace(x, z) {
     ) * 0.23
   );
 }
-export function cinema(box, panel, walls) {
+export function cinema(box, panel, walls, craft) {
   box(-30.5, 0, -14, 19, 0.04, 14, "#101018");
   box(-30.5, 9.7, -14, 19, 0.4, 14, "#090a13");
   box(-40, 4.8, -14, 0.4, 9.6, 14, "#16151e", true);
@@ -52,10 +52,7 @@ export function cinema(box, panel, walls) {
       box(x - 0.84, h, -14 + s * 0.86, 0.04, 0.025, 1.55, "#ffd297");
       for (let n = 0; n < 4; n++) {
         let z = -14 + s * (2 + n * 1.12) + s * 0.14 * Math.sin(j);
-        box(x, h + 0.34, z, 0.92, 0.43, 0.97, "#372d4d");
-        box(x + 0.4, h + 0.79, z, 0.22, 1.22, 0.98, "#423555");
-        box(x + 0.52, h + 1.18, z, 0.05, 0.24, 0.76, "#5a466b");
-        box(x, h + 0.52, z + 0.49, 0.9, 0.14, 0.1, "#1a1725");
+        craft.chair(x, h, z, s);
         walls.push([x - 0.68, x + 0.68, z - 0.65, z + 0.65]);
       }
     }

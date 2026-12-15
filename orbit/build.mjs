@@ -3,6 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 const result = await build({
   entryPoints: ["orbit.js"],
   bundle: true,
+  loader: { ".webp": "dataurl" },
   minify: true,
   write: false,
   legalComments: "inline",

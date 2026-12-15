@@ -1,8 +1,9 @@
+import { board } from "./board.js";
 export const missions = [
   [
     "Workbench",
     "Attach Aurora as context and ask about launch blockers.",
-    "The conversation now has the project context. Return to it for follow-ups.",
+    "Mina owns WEB-42. The conversation retained Aurora as context. Return to it for follow-ups.",
     "workbench",
   ],
   [
@@ -13,7 +14,7 @@ export const missions = [
   ],
   [
     "Triage",
-    "Merge each incoming report into its matching original.",
+    "Link duplicates to the originals and accept the one new report.",
     "Two duplicate reports consolidated. Their originals retain the context.",
     "triage",
   ],
@@ -25,13 +26,13 @@ export const missions = [
   ],
   [
     "Cycles",
-    "Plan the current cycle. Include the invite fix and its test. Capacity: 5 points.",
+    "Plan the current cycle. Include the invite fix and its test. Put documentation next cycle and leave typography in the backlog. Current capacity: 5 points.",
     "The plan fits. A cycle is a time box, not a release.",
     "use-cycles",
   ],
   [
     "Projects",
-    "Build Aurora’s roadmap. Put the prototype in Alpha, invite test in Beta and announcement in Launch.",
+    "Build Aurora’s roadmap. Put the prototype in Alpha, invite test and draft in Beta and announcement in Launch.",
     "The project now has three milestones. Shift M changes an issue’s milestone.",
     "project-milestones",
   ],
@@ -137,8 +138,51 @@ export function lab(i, root, finish, miss) {
                   ? "Name WEB-42 and ask for a fix."
                   : "Ask what could block the launch.",
               );
-            if (!code) return finish();
+            if (!code) {
+              root.replaceChildren();
+              add(
+                '<div class=record>Linear Agent · Launch is blocked by WEB-42. The invite test is waiting for that fix.</div><textarea placeholder="Write a follow-up asking who owns the fix…"></textarea>',
+              );
+              button(
+                "Send follow-up",
+                () => {
+                  if (!/who|owner|assign|responsib/i.test($("textarea").value))
+                    return fail("Ask who owns the blocker.");
+                  finish();
+                },
+                true,
+              );
+              return;
+            }
             root.replaceChildren();
+            function patch() {
+              root.replaceChildren();
+              add(
+                "<small>WEB-42 · Suggested revision · Change the expiry multiplier and rerun the test.</small><label>Expiry in days<input id=days type=number min=1 max=30 value=1></label><pre id=diff></pre><output id=result></output>",
+              );
+              let days = $("#days");
+              function update() {
+                $("#diff").textContent =
+                  "− expiry = day × 1\\n+ expiry = day × " + days.value;
+                $("#result").textContent = "Test pending";
+              }
+              days.oninput = update;
+              update();
+              button(
+                "Run expiry test",
+                () => {
+                  let seconds = Number(days.value) * 86400;
+                  $("#result").textContent =
+                    "Expected 604800 seconds · got " + seconds;
+                  if (seconds !== 604800)
+                    return fail(
+                      "Expiry should be one week. Adjust the multiplier and try again.",
+                    );
+                  finish();
+                },
+                true,
+              );
+            }
             let tests = false,
               line = false;
             button("Tests · 1 failed", (e) => {
@@ -164,7 +208,7 @@ export function lab(i, root, finish, miss) {
               "Request changes",
               () =>
                 tests && line && /7|seven/i.test($("input").value)
-                  ? finish()
+                  ? patch()
                   : fail(
                       "Inspect Tests, highlight the expiry calculation and mention the expected duration.",
                     ),
@@ -184,6 +228,22 @@ export function lab(i, root, finish, miss) {
             '<input placeholder="Issue title">' +
             select("Status", ["Backlog", "Todo", "In Progress", "Done"]),
         );
+        add(
+          '<textarea placeholder="Describe how to reproduce the problem…"></textarea><div class=record id=preview></div>',
+        );
+        function preview() {
+          let [team, status] = root.querySelectorAll("select");
+          $("#preview").textContent =
+            team.value +
+            " · " +
+            status.value +
+            "   /   " +
+            ($("input").value || "Untitled");
+        }
+        root
+          .querySelectorAll("input,select")
+          .forEach((f) => (f.oninput = preview));
+        preview();
         button(
           "Create issue",
           () => {
@@ -193,35 +253,15 @@ export function lab(i, root, finish, miss) {
             let name = $("input").value;
             if (!/invit/i.test(name) || name.trim().length < 7)
               return fail("Describe the invite problem in the title.");
+            if ($("textarea").value.trim().length < 10)
+              return fail(
+                "Give a teammate at least one step to reproduce the broken link.",
+              );
             finish();
           },
           true,
         );
       });
-      return;
-    }
-    if (i === 3) {
-      for (let title of ["WEB-42 · Invite fix", "WEB-38 · Layout"])
-        add(
-          "<div class=record>" +
-            title +
-            "<div class=pair>" +
-            select("Assignee", ["Unassigned", "Ada", "Mina"]) +
-            select("Status", ["Backlog", "Todo", "In Progress", "Done"]) +
-            "</div></div>",
-        );
-      button(
-        "Update board",
-        () =>
-          Array.from(root.querySelectorAll("select"), (s) => s.value).join(
-            "|",
-          ) === "Mina|In Progress|Ada|Todo"
-            ? finish()
-            : fail(
-                "Check both owners. Todo means ready; In Progress means started.",
-              ),
-        true,
-      );
       return;
     }
     if (i === 6 || i === 8) {
@@ -296,99 +336,7 @@ export function lab(i, root, finish, miss) {
       );
       return;
     }
-    let [cards, bins, solution] =
-      i === 2
-        ? [
-            ["WEB-51 · Invite URL broken", "WEB-52 · Layout clips"],
-            ["WEB-38 · Layout clips", "WEB-42 · Broken invite"],
-            [1, 0],
-          ]
-        : i === 4
-          ? [
-              ["Invite fix · 3", "Typography · 5", "Invite test · 2"],
-              ["Current cycle", "Backlog"],
-              [0, 1, 0],
-            ]
-          : [
-              ["Announcement", "Prototype", "Invite test"],
-              ["Alpha", "Beta", "Launch"],
-              [2, 0, 1],
-            ];
-    let slots = cards.map(() => (i === 4 ? 1 : -1)),
-      held = -1;
-    function board() {
-      root.replaceChildren();
-      add("<small>Drag or tap a card, then tap its destination.</small>");
-      if (i === 4) {
-        let load = slots.reduce(
-          (n, v, k) => n + (v === 0 ? [3, 5, 2][k] : 0),
-          0,
-        );
-        add(
-          "<b>" +
-            load +
-            ' / 5 points</b><progress value="' +
-            load +
-            '" max=5></progress>',
-        );
-      }
-      cards.forEach((label, j) => {
-        let b = button(label + " → " + (bins[slots[j]] || "Unsorted"), () => {
-          held = j;
-          board();
-        });
-        b.draggable = true;
-        b.ondragstart = (e) => {
-          held = j;
-          e.dataTransfer.setData("text/plain", label);
-        };
-        if (j === held) b.className = "selected";
-      });
-      add(
-        "<small>" +
-          (i === 2
-            ? "Mark as duplicate of"
-            : i === 4
-              ? "Move to"
-              : "Set milestone") +
-          "</small>",
-      );
-      bins.forEach((label, k) => {
-        function place() {
-          if (held < 0) {
-            hint.textContent = "Pick up a card first.";
-            return;
-          }
-          slots[held] = k;
-          held = -1;
-          hint.textContent = "";
-          board();
-        }
-        let b = button(label, place);
-        b.className = "drop";
-        b.ondragover = (e) => e.preventDefault();
-        b.ondrop = (e) => {
-          e.preventDefault();
-          place();
-        };
-      });
-      button("Reset", render);
-      button(
-        i === 2 ? "Merge duplicates" : "Commit plan",
-        () =>
-          slots.every((v, j) => v === solution[j])
-            ? finish()
-            : fail(
-                [
-                  "Match each symptom to its original.",
-                  "Fit both invite items in five points.",
-                  "Check the stage of each deliverable.",
-                ][i === 2 ? 0 : i === 4 ? 1 : 2],
-              ),
-        true,
-      );
-    }
-    board();
+    board(i, root, finish, fail);
   }
   render();
 }

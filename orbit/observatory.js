@@ -1,3 +1,8 @@
+import { bentwood } from "./stool.js";
+import needs from "./posters/needs.webp";
+import series from "./posters/series.webp";
+import planning from "./posters/planning.webp";
+import { turbine } from "./turbine.js";
 import { exterior } from "./exterior.js";
 import * as T from "three";
 import { placard } from "./displays.js";
@@ -10,30 +15,6 @@ function canvas(w, h, paint) {
   let tex = new T.CanvasTexture(a);
   tex.colorSpace = T.SRGBColorSpace;
   return tex;
-}
-function print(n) {
-  return canvas(640, 920, (c) => {
-    let tone = ["#b4acff", "#ffc38d", "#a7e3ff"][n];
-    c.fillStyle = "#090912";
-    c.fillRect(0, 0, 640, 920);
-    c.strokeStyle = tone;
-    for (let j = 0; j < 34; j++) {
-      c.beginPath();
-      c.ellipse(324, 440, 265 - j * 3, 77 + j * 2, j * 0.038 + n, 0, tau);
-      c.stroke();
-    }
-    c.fillStyle = tone;
-    c.font = "600 105px system-ui";
-    c.fillText("Orbit", 38, 126);
-    c.font = "26px monospace";
-    c.fillText("LINEAR    /    0" + (n + 1), 43, 177);
-    c.fillText(
-      ["THE SPACE BETWEEN", "SYSTEMS IN MOTION", "THE NEXT HORIZON"][n],
-      42,
-      850,
-    );
-    c.fillRect(45, 880, 550, 2);
-  });
 }
 export function observatory(scene, box, panel, walls) {
   let basic = (color) => new T.MeshBasicMaterial({ color });
@@ -92,6 +73,12 @@ export function observatory(scene, box, panel, walls) {
     r.position.y = 0.04;
   }
   const moveSky = exterior(scene);
+  const prints = [needs, series, planning].map((src) => {
+    const t = new T.TextureLoader().load(src);
+    t.colorSpace = T.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+  });
   for (let z of [7.65, 10.1, 17.9, 20.35])
     box(20.46, 3.7, z, 0.19, 6.6, 0.135, "#545978");
   for (let y of [0.56, 6.87]) box(20.38, y, 14, 0.22, 0.13, 12.8, "#bcc8ff");
@@ -102,31 +89,29 @@ export function observatory(scene, box, panel, walls) {
     [6.68, -5, -Math.PI / 2, 0],
     [-5, 6.68, Math.PI, 2],
     [5, 6.68, Math.PI, 1],
-  ])
-    panel(x, 2.64, z, 2.45, 3.52, a, print(n));
-  let stool = new T.Group();
-  scene.add(stool);
-  stool.position.set(Math.random() < 0.5 ? -4.3 : 4.3, 0, 3.9);
-  mesh(
-    stool,
-    new T.CylinderGeometry(0.39, 0.39, 0.11, 36),
-    basic(0xeec997),
-    0,
-    0.56,
-  );
-  for (let i = 0; i < 3; i++) {
-    let a = (tau * i) / 3;
-    let leg = mesh(
-      stool,
-      new T.BoxGeometry(0.082, 0.56, 0.115),
-      basic(0xc49668),
-      Math.cos(a) * 0.31,
-      0.275,
-      Math.sin(a) * 0.31,
+  ]) {
+    const side = Math.abs(x) > 6;
+    box(x, 2.64, z, side ? 0.084 : 2.57, 3.64, side ? 2.57 : 0.084, "#878c9b");
+    panel(
+      x + 0.05 * Math.sin(a),
+      2.64,
+      z + 0.05 * Math.cos(a),
+      2.45,
+      3.52,
+      a,
+      prints[n],
     );
-    leg.rotation.y = -a;
-    leg.rotateZ(0.12);
+    box(
+      x + 0.17 * Math.sin(a),
+      4.56,
+      z + 0.17 * Math.cos(a),
+      side ? 0.2 : 2.1,
+      0.052,
+      side ? 2.1 : 0.2,
+      "#ffeedd",
+    );
   }
+  bentwood(scene, mesh);
   // A domed walkable observation deck with concentric inlaid steps.
   for (let j = 0; j < 9; j++) {
     let r = 4.5 - j * 0.35,
@@ -145,6 +130,7 @@ export function observatory(scene, box, panel, walls) {
   }
   let engine = new T.Group();
   scene.add(engine);
+  const drive = turbine(engine);
   engine.position.set(-30.5, 3.35, 14);
   engine.rotation.y = Math.PI / 2;
   walls.push([-33.45, -27.65, 11.1, 16.9]);
@@ -281,6 +267,7 @@ export function observatory(scene, box, panel, walls) {
     orb.lookAt(cam);
     moveSky(t, cam);
     engine.visible = cam.x < -7 && cam.z > 3;
+    drive(t, count);
     for (let [j, led] of indicators.entries())
       led.material.color.setHex(j < count ? 0x64ffca : 0x65739a);
     for (let j = 0; j < 16; j++) {

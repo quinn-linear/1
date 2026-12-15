@@ -47,6 +47,7 @@ function show(tag, title, body, actions, closable = true) {
     if (primary) b.className = "primary";
     panel.querySelector("section").append(b);
   }
+  view.dataset.free = "true";
   if (!panel.open) panel.showModal();
   panel.querySelector("section button")?.focus();
 }
@@ -54,6 +55,7 @@ function leave() {
   current = -1;
   panel.querySelector("iframe")?.remove();
   panel.close();
+  view.dataset.free = "false";
 }
 panel.oncancel = (e) => {
   e.preventDefault();
@@ -75,6 +77,9 @@ function map() {
       ["⇄   Sync Engine", () => visit(2)],
       ["▶   Cinema", () => visit(3)],
       ["▥   Library", () => visit(4)],
+      ["▧   Poster gallery", () => visit(5)],
+      ["◈   Library credits", () => visit(6)],
+      ["◉   Birch stool", () => visit(7)],
     ].concat(
       world.gates
         .map(({ name }, i) => [
@@ -167,6 +172,16 @@ function interact() {
 call.onclick = interact;
 let anchor;
 const view = $("view");
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !panel.open) {
+    view.dataset.free = view.dataset.free === "true" ? "false" : "true";
+    view.style.cursor = view.dataset.free === "true" ? "default" : "crosshair";
+  }
+});
+view.addEventListener("click", () => {
+  view.dataset.free = "false";
+  view.style.cursor = "crosshair";
+});
 view.addEventListener("pointerdown", (e) => {
   anchor = [e.clientX, e.clientY];
 });
@@ -177,10 +192,13 @@ view.addEventListener("pointerup", (e) => {
     Math.hypot(anchor[0] - e.clientX, anchor[1] - e.clientY) > 9
   )
     return;
-  let j = world.volume(
-    (2 * e.clientX) / innerWidth - 1,
-    1 - (2 * e.clientY) / innerHeight,
-  );
+  let j =
+    view.dataset.free !== "true" && e.pointerType === "mouse"
+      ? world.volume()
+      : world.volume(
+          (2 * e.clientX) / innerWidth - 1,
+          1 - (2 * e.clientY) / innerHeight,
+        );
   if (Number.isInteger(j)) readBook(show, panel, j);
 });
 addEventListener("keydown", (e) => {
@@ -196,7 +214,10 @@ addEventListener("keydown", (e) => {
     return;
   }
   if (k === "m") map();
-  if (k === "e") interact();
+  if (k === "e") {
+    e.preventDefault();
+    interact();
+  }
 });
 function start(sound) {
   started = true;
@@ -206,7 +227,7 @@ function start(sound) {
 show(
   "Linear  /  Training grounds",
   "Orbit",
-  "Explore Aurora’s workspace. Walk through the board, visit Workbench and complete eight missions.<br><br>Move with WASD or the left stick. Drag to look around. Space or ↑ jumps. Use Map for the space window and Sync Engine.<br><br>Offline practice · No workspace changes",
+  "Explore Aurora’s workspace. Walk through the board, visit Workbench and complete eight missions.<br><br>Move with WASD or the left stick. Move the mouse to look. Esc pauses or resumes mouse look. Swipe on touch screens. Space or ↑ jumps. Use Map for the space window and Sync Engine.<br><br>Offline practice · No workspace changes",
   [
     ["Enter with music　↗", () => start(true), true],
     ["Enter quietly", () => start(false)],

@@ -95,13 +95,20 @@ export function arena(names) {
         }
       };
   cv.onpointerdown = (e) => {
-    if (look !== null) return;
+    if (e.pointerType === "mouse" || look !== null) return;
     look = e.pointerId;
     lx = e.clientX;
     ly = e.clientY;
     cv.setPointerCapture(look);
   };
   cv.onpointermove = (e) => {
+    if ($("panel").open) return;
+    if (e.pointerType === "mouse") {
+      if (cv.dataset.free === "true" || !document.hasFocus()) return;
+      yaw += e.movementX * 0.003;
+      pitch = T.MathUtils.clamp(pitch - e.movementY * 0.0024, -1.05, 1.05);
+      return;
+    }
     if (look !== e.pointerId) return;
     let k =
       e.pointerType === "touch"
@@ -307,7 +314,21 @@ export function arena(names) {
     reset();
     vertical = 0;
     grounded = true;
-    if (place === 4) {
+    if (place === 6) {
+      pos.set(25.6, 1.66, -10.5);
+      yaw = -Math.PI / 2;
+      pitch = 0.23;
+      yaw = -1.75;
+    } else if (place === 7) {
+      let seat = scene.getObjectByName("Birch stool");
+      pos.set(seat.position.x, 1.66, seat.position.z - 1.19);
+      yaw = Math.PI;
+      pitch = -0.81;
+    } else if (place === 5) {
+      pos.set(-4.7, 1.66, 1.9);
+      yaw = Math.PI;
+      pitch = 0.19;
+    } else if (place === 4) {
       pos.set(26, 1.66, -14);
       yaw = Math.PI / 2;
       pitch = 0.18;

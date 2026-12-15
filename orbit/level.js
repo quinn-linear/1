@@ -1,3 +1,4 @@
+import { workshop } from "./craft.js";
 import { library } from "./library.js";
 import { cinema } from "./cinema.js";
 import { architecture, glass } from "./materials.js";
@@ -5,12 +6,13 @@ import { observatory } from "./observatory.js";
 import * as T from "three";
 import { rooms, colors, screen, placard } from "./displays.js";
 export function level(scene, names) {
+  const craft = workshop(scene);
   const { slab, walls } = architecture(scene);
   const parts = [],
     geo = new T.BoxGeometry(),
     transform = new T.Object3D();
   function box(x, y, z, w, h, d, color, solid = false) {
-    parts.push([x, y, z, w, h, d, color]);
+    if (color !== null) parts.push([x, y, z, w, h, d, color]);
     if (solid)
       walls.push([
         x - w / 2 - 0.32,
@@ -51,8 +53,8 @@ export function level(scene, names) {
   }
   for (let k of [-14, 0, 14])
     for (let n of [-21, 21]) {
-      if (k === -14 && n === -21) cinema(box, panel, walls);
-      else if (k === -14 && n === 21) library(box, panel);
+      if (k === -14 && n === -21) cinema(box, panel, walls, craft);
+      else if (k === -14 && n === 21) library(box, panel, craft);
       else if (k !== 14) wall(n, k, true, 14, true);
       else if (n > 0) {
         walls.push([20.28, 21.5, 6.5, 21.5]);
@@ -83,14 +85,9 @@ export function level(scene, names) {
       for (let s of [-1, 1]) {
         wall(n, k + s * 5, true, 4);
         wall(k + s * 5, n, false, 4);
-        for (let side of [false, true]) {
-          let x = side ? n : k + s * 3,
-            z = side ? k + s * 3 : n;
-          box(x, 3, z, 0.72, 6, 0.72, "#393c51");
-          box(x, 2.6, z, 0.77, 4.65, 0.77, "#191c2b");
-          box(x, 2.8, z, 0.79, 3.8, 0.79, "#6e75a2");
-          box(x, 2.8, z, 0.8, 3.62, 0.8, "#292d40");
-          box(x, 5.7, z, side ? 0.8 : 6.5, 1.4, side ? 6.5 : 0.8, "#1b1c29");
+        if (s === 1) {
+          craft.portal(n, k, Math.PI / 2);
+          craft.portal(k, n, 0);
         }
       }
   const floor = document.createElement("canvas");
@@ -165,13 +162,11 @@ export function level(scene, names) {
       for (let j = 0; j < 6; j++)
         local(s * 2.28, 0.018, j - 3, 0.31, 0.02, 0.075, color);
     }
-    // Each bay has a landmark that reflects its workflow.
+    craft.bay(i, x, z, angle, color);
     if (i === 1 || i === 6) {
       for (let n = -1; n <= 1; n++) {
-        local(n * 3.45, 0.16, -2.75, 3.1, 0.32, 2, "#3f435c", true);
+        local(n * 3.45, 0.16, -2.75, 3.1, 0.32, 2, null, true);
         for (let j = 0; j < 2 - n; j++) {
-          local(n * 3.45, 0.42 + j * 0.34, -2.75, 2.9, 0.31, 1.62, "#303449");
-          local(n * 3.45, 0.42 + j * 0.34, -1.91, 2.9, 0.31, 0.04, "#191b26");
           display(
             n * 3.45,
             0.42 + j * 0.34,
@@ -189,8 +184,7 @@ export function level(scene, names) {
     } else if (i === 4 || i === 5) {
       for (let j = 0; j < 5; j++) {
         let u = (j - 2) * 1.94;
-        local(u, 0.35 + j * 0.18, -3, 1.78, 0.7 + j * 0.36, 2, "#363a54", true);
-        local(u, 0.72 + j * 0.36, -3, 1.8, 0.05, 2, color);
+        local(u, 0.35 + j * 0.18, -3, 1.78, 0.7 + j * 0.36, 2, null, true);
         display(
           u,
           0.41 + j * 0.36,
@@ -206,9 +200,7 @@ export function level(scene, names) {
           if (i === 3 && s === 1 && j === 1) continue;
           let u = s * 4.2,
             v = -2 + j * 2;
-          local(u, 0.51, v, 2.2, 1, 1.26, "#10131e", true);
-          local(u, 1.04, v, 2.28, 0.075, 1.32, color);
-          local(u, 1.45, v, 2.16, 0.78, 0.14, "#30344a");
+          local(u, 0.51, v, 2.2, 1, 1.26, null, true);
           display(
             u,
             1.45,
@@ -273,7 +265,7 @@ export function level(scene, names) {
       ),
     );
   }
-  // Static face lighting and spatial batches keep hidden wings out of the draw list.
+  craft.finish();
   let shades = [];
   for (let j = 0; j < geo.attributes.normal.count; j++) {
     let n = new T.Vector3().fromBufferAttribute(geo.attributes.normal, j),
@@ -356,24 +348,73 @@ export function level(scene, names) {
     marker.add(mesh);
     return mesh;
   }
-  piece(new T.IcosahedronGeometry(0.32, 1), "#b6b5ff", 0, 0, 0);
-  let mask = piece(new T.SphereGeometry(0.3, 18, 12), "#131329", 0, 0, 0.108);
-  mask.scale.set(1, 0.59, 0.86);
-  for (let x of [-0.097, 0.097])
-    piece(new T.CapsuleGeometry(0.024, 0.061, 4, 8), "#a6fff4", x, 0, 0.35);
-  piece(
-    new T.TorusGeometry(0.36, 0.012, 6, 40),
+  // The shell is a stack of beveled circular segments, separated by real gaps.
+  const eyes = [];
+  const shell = new T.Group();
+  marker.add(shell);
+  shell.rotation.z = -Math.PI / 4;
+  for (let [lo, hi] of [
+    [-0.419, -0.351],
+    [-0.324, -0.251],
+    [-0.223, -0.151],
+    [-0.123, -0.051],
+    [-0.023, 0.419],
+  ]) {
+    let outline = new T.Shape();
+    for (let side of [1, -1])
+      for (let j = 0; j <= 42; j++) {
+        let y = lo + ((hi - lo) * (side === 1 ? j : 42 - j)) / 42,
+          x = side * Math.sqrt(0.42 * 0.42 - y * y);
+        if (side === 1 && j === 0) outline.moveTo(x, y);
+        else outline.lineTo(x, y);
+      }
+    outline.closePath();
+    let skin = new T.ExtrudeGeometry(outline, {
+      depth: 0.114,
+      bevelThickness: 0.009,
+      bevelSize: 0.005,
+      bevelSegments: 2,
+    });
+    let band = new T.Mesh(skin, [
+      new T.MeshBasicMaterial({ color: 0xf1f3ff }),
+      new T.MeshLambertMaterial({ color: 0x818bd4 }),
+    ]);
+    band.position.z = -0.053;
+    shell.add(band);
+  }
+  for (let x of [0.035, 0.177])
+    eyes.push(
+      piece(
+        new T.CapsuleGeometry(0.022, 0.059, 4, 10),
+        "#15162a",
+        x,
+        0.147,
+        0.081,
+      ),
+    );
+  const halo = piece(
+    new T.TorusGeometry(0.33, 0.008, 6, 48),
     "#a69eff",
     0,
-    -0.23,
+    -0.504,
     0,
-  ).rotation.x = 1.46;
+  );
+  halo.rotation.x = 1.44;
   scene.add(marker);
   function update(t, target, done, pos) {
     animate(t, done.size, pos);
     marker.position.copy(gates[target].g.position);
-    marker.position.y = 1.44 + 0.11 * Math.sin(t * 2);
-    marker.rotation.y = gates[target].angle + Math.sin(t) * 0.32;
+    marker.position.y = 1.78 + 0.09 * Math.sin(t * 2);
+    marker.position.x += 0.74 * Math.cos(gates[target].angle);
+    marker.position.z -= 0.74 * Math.sin(gates[target].angle);
+    marker.lookAt(pos);
+    marker.rotateY(0.085 * Math.sin(t * 1.5));
+    halo.scale.setScalar(1 + 0.09 * Math.sin(t * 3));
+    for (let eye of eyes)
+      eye.scale.y = Math.max(
+        0.09,
+        Math.min(1, Math.abs(Math.sin(t * 0.88)) * 18),
+      );
     marker.visible = done.size < 8;
     for (let i of done) {
       let g = gates[i];

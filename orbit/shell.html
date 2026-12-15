@@ -565,6 +565,87 @@
     body:has(.screening[open]) header {
       display: none;
     }
+    .lab.planner {
+      width: min(820px, 96vw);
+    }
+    .lanes {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr));
+      gap: 8px;
+    }
+    .lane {
+      display: flex;
+      flex-direction: column;
+      min-height: 116px;
+      padding: 6px;
+      gap: 6px;
+      background: #101115;
+      border: 1px solid #34353b;
+      border-radius: 10px;
+    }
+    .lane.over {
+      outline: 2px solid #a69eff;
+    }
+    .lab .lane button {
+      padding: 8px 10px;
+      font-size: 13px;
+      min-height: 38px;
+    }
+    .lab .lane .laneTitle {
+      background: transparent;
+      border: none;
+      color: #c8c8de;
+      font-weight: 600;
+    }
+    .lab button.movable {
+      box-shadow: 0 2px 4px #0006;
+      border-left: 3px solid #878fef;
+    }
+    .meter {
+      color: #bdc8ff;
+      font-size: 14px;
+    }
+    .lab button:disabled {
+      opacity: 0.45;
+    }
+    .lab pre {
+      white-space: pre-wrap;
+      color: #9ee1c1;
+    }
+    @media (max-width: 580px) {
+      .lanes {
+        grid-template-columns: 1fr 1fr;
+      }
+      .lane {
+        min-width: 0;
+      }
+      .lab .lane button {
+        overflow-wrap: anywhere;
+        padding: 6px;
+        font-size: 12px;
+      }
+    }
+    .credits {
+      width: min(800px, 94vw);
+      background: #161517;
+    }
+    .roster {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 8px;
+      max-height: 46dvh;
+      overflow: auto;
+      padding: 10px 0;
+      font-size: 14px;
+      user-select: text;
+    }
+    .credits a {
+      color: #f4ca87;
+    }
+    .credits input {
+      position: sticky;
+      top: 0;
+    }
   </style>
   <body>
     <header>
@@ -577,8 +658,8 @@
     <canvas id="map" width="156" height="156"></canvas
     ><button id="call"></button>
     <footer>
-      W A S D　Move　 /　 Drag or ← →　Look　 /　 Shift　Boost　 /　
-      E　Interact　 /　 M　Map
+      W A S D　Move　 /　 Mouse　Look　 /　 Esc　Pause look　 /　 Shift　Boost　
+      /　 E　Interact　 /　 M　Map
     </footer>
     <div id="touch" aria-label="Movement joystick"><div id="thumb"></div></div>
     <div id="reticle"></div>
