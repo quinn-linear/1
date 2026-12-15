@@ -1,3 +1,4 @@
+import { exhibit, interiors } from "./exhibits.js";
 import { workshop } from "./craft.js";
 import { library } from "./library.js";
 import { cinema } from "./cinema.js";
@@ -234,7 +235,15 @@ export function level(scene, names) {
     );
     let g = new T.Group();
     g.position.set(x, 0, z);
-    return { g, name, ui, badge, angle, complete: false };
+    return {
+      g,
+      name,
+      ui,
+      badge,
+      angle,
+      complete: false,
+      run: exhibit(scene, i, x, z, angle, color),
+    };
   });
   // Suspended directory at the entrance; backlit mullions frame the main sightline.
   for (let sign of [-1, 1]) {
@@ -265,7 +274,8 @@ export function level(scene, names) {
       ),
     );
   }
-  craft.finish();
+  const warm = interiors(scene, craft);
+  const showDetails = craft.finish();
   let shades = [];
   for (let j = 0; j < geo.attributes.normal.count; j++) {
     let n = new T.Vector3().fromBufferAttribute(geo.attributes.normal, j),
@@ -403,6 +413,9 @@ export function level(scene, names) {
   scene.add(marker);
   function update(t, target, done, pos) {
     animate(t, done.size, pos);
+    warm(pos);
+    showDetails(pos);
+    for (let gate of gates) gate.run(t, pos);
     marker.position.copy(gates[target].g.position);
     marker.position.y = 1.78 + 0.09 * Math.sin(t * 2);
     marker.position.x += 0.74 * Math.cos(gates[target].angle);

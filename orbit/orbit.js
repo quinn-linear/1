@@ -47,7 +47,7 @@ function show(tag, title, body, actions, closable = true) {
     if (primary) b.className = "primary";
     panel.querySelector("section").append(b);
   }
-  view.dataset.free = "true";
+  release();
   if (!panel.open) panel.showModal();
   panel.querySelector("section button")?.focus();
 }
@@ -55,7 +55,8 @@ function leave() {
   current = -1;
   panel.querySelector("iframe")?.remove();
   panel.close();
-  view.dataset.free = "false";
+  updatePointer();
+  capture();
 }
 panel.oncancel = (e) => {
   e.preventDefault();
@@ -77,6 +78,7 @@ function map() {
       ["⇄   Sync Engine", () => visit(2)],
       ["▶   Cinema", () => visit(3)],
       ["▥   Library", () => visit(4)],
+      ["☕   Reading nook", () => visit(8)],
       ["▧   Poster gallery", () => visit(5)],
       ["◈   Library credits", () => visit(6)],
       ["◉   Birch stool", () => visit(7)],
@@ -170,35 +172,93 @@ function interact() {
   else navigate(target);
 }
 call.onclick = interact;
-let anchor;
 const view = $("view");
-addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !panel.open) {
-    view.dataset.free = view.dataset.free === "true" ? "false" : "true";
-    view.style.cursor = view.dataset.free === "true" ? "default" : "crosshair";
+let inputType = matchMedia("(pointer: fine)").matches ? "mouse" : "touch",
+  anchor = null,
+  pending = false;
+const locked = () => document.pointerLockElement === view;
+const resume = $("resume");
+function updatePointer() {
+  if (panel.open && locked()) {
+    document.exitPointerLock();
+    return;
   }
+  resume.hidden = panel.open || locked() || inputType !== "mouse" || !started;
+}
+function rejected() {
+  pending = false;
+  updatePointer();
+  resume.textContent = "Click to center mouse · Arrow keys also work";
+}
+function capture() {
+  if (!started || panel.open || inputType !== "mouse" || locked() || pending)
+    return;
+  if (!view.requestPointerLock) {
+    resume.textContent = "Mouse capture unavailable · Use arrow keys";
+    updatePointer();
+    return;
+  }
+  pending = true;
+  try {
+    view.requestPointerLock()?.catch(rejected);
+  } catch {
+    rejected();
+  }
+}
+function release() {
+  anchor = null;
+  if (locked()) document.exitPointerLock();
+  resume.hidden = true;
+}
+document.addEventListener("pointerlockchange", () => {
+  pending = false;
+  resume.textContent = "Click to center mouse";
+  updatePointer();
 });
-view.addEventListener("click", () => {
-  view.dataset.free = "false";
-  view.style.cursor = "crosshair";
+document.addEventListener("pointerlockerror", rejected);
+addEventListener(
+  "pointerdown",
+  (e) => {
+    inputType = e.pointerType;
+    updatePointer();
+  },
+  true,
+);
+addEventListener("blur", () => {
+  if (locked()) document.exitPointerLock();
 });
+resume.onclick = capture;
 view.addEventListener("pointerdown", (e) => {
-  anchor = [e.clientX, e.clientY];
+  anchor = { x: e.clientX, y: e.clientY, locked: locked(), id: e.pointerId };
 });
 view.addEventListener("pointerup", (e) => {
+  let start = anchor;
+  anchor = null;
+  if (!start || start.id !== e.pointerId || panel.open || e.button !== 0)
+    return;
+  if (e.pointerType === "mouse") {
+    if (!start.locked) {
+      capture();
+      return;
+    }
+    if (
+      locked() &&
+      (inLibrary(world.pos.x, world.pos.z) ||
+        inCinema(world.pos.x, world.pos.z) ||
+        near >= 0)
+    )
+      interact();
+    return;
+  }
   if (
-    !anchor ||
     !inLibrary(world.pos.x, world.pos.z) ||
-    Math.hypot(anchor[0] - e.clientX, anchor[1] - e.clientY) > 9
+    Math.hypot(e.clientX - start.x, e.clientY - start.y) > 9
   )
     return;
-  let j =
-    view.dataset.free !== "true" && e.pointerType === "mouse"
-      ? world.volume()
-      : world.volume(
-          (2 * e.clientX) / innerWidth - 1,
-          1 - (2 * e.clientY) / innerHeight,
-        );
+  let j = world.volume(
+    (2 * e.clientX) / innerWidth - 1,
+    1 - (2 * e.clientY) / innerHeight,
+  );
   if (Number.isInteger(j)) readBook(show, panel, j);
 });
 addEventListener("keydown", (e) => {
@@ -227,7 +287,7 @@ function start(sound) {
 show(
   "Linear  /  Training grounds",
   "Orbit",
-  "Explore Aurora’s workspace. Walk through the board, visit Workbench and complete eight missions.<br><br>Move with WASD or the left stick. Move the mouse to look. Esc pauses or resumes mouse look. Swipe on touch screens. Space or ↑ jumps. Use Map for the space window and Sync Engine.<br><br>Offline practice · No workspace changes",
+  "Explore Aurora’s workspace. Walk through the board, visit Workbench and complete eight missions.<br><br>Move with WASD or the left stick. Mouse look stays centered. Esc frees the cursor; click to resume. Click or press E to interact. Swipe on touch screens. Space or ↑ jumps. Use Map for the space window and Sync Engine.<br><br>Offline practice · No workspace changes",
   [
     ["Enter with music　↗", () => start(true), true],
     ["Enter quietly", () => start(false)],

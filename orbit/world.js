@@ -101,14 +101,15 @@ export function arena(names) {
     ly = e.clientY;
     cv.setPointerCapture(look);
   };
+  // Relative movement is unbounded while the browser owns the pointer.
+  document.addEventListener("mousemove", (e) => {
+    if (document.pointerLockElement !== cv || $("panel").open) return;
+    yaw += e.movementX * 0.00245;
+    pitch = T.MathUtils.clamp(pitch - e.movementY * 0.00215, -1.05, 1.05);
+  });
   cv.onpointermove = (e) => {
     if ($("panel").open) return;
-    if (e.pointerType === "mouse") {
-      if (cv.dataset.free === "true" || !document.hasFocus()) return;
-      yaw += e.movementX * 0.003;
-      pitch = T.MathUtils.clamp(pitch - e.movementY * 0.0024, -1.05, 1.05);
-      return;
-    }
+    if (e.pointerType === "mouse") return;
     if (look !== e.pointerId) return;
     let k =
       e.pointerType === "touch"
@@ -314,7 +315,11 @@ export function arena(names) {
     reset();
     vertical = 0;
     grounded = true;
-    if (place === 6) {
+    if (place === 8) {
+      pos.set(25.55, 1.66, -15.35);
+      yaw = 2.49;
+      pitch = -0.12;
+    } else if (place === 6) {
       pos.set(25.6, 1.66, -10.5);
       yaw = -Math.PI / 2;
       pitch = 0.23;

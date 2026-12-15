@@ -179,6 +179,13 @@ export function programme(show, panel, music, world, leave) {
         ],
       ],
     );
+    panel.className = "films";
+    panel.querySelectorAll("section button").forEach(
+      (b) =>
+        (b.onpointerenter = (e) => {
+          if (e.pointerType === "mouse") b.focus({ preventScroll: true });
+        }),
+    );
   }
   menu();
 }

@@ -646,6 +646,38 @@
       position: sticky;
       top: 0;
     }
+    #resume {
+      position: fixed;
+      top: 56%;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 4;
+      white-space: nowrap;
+      background: #13151cee;
+    }
+    #resume[hidden] {
+      display: none;
+    }
+    dialog.films {
+      background: linear-gradient(135deg, #201e36, #101017);
+      border-color: #564a74;
+    }
+    dialog.films section button {
+      padding: 17px;
+      border-radius: 12px;
+      transition:
+        background 0.14s,
+        transform 0.14s;
+    }
+    dialog.films section button:hover {
+      background: #494361;
+      transform: translateX(4px);
+      outline: 1px solid #c1b7fa;
+      cursor: pointer;
+    }
+    dialog.films section button:focus-visible {
+      outline: 2px solid #c1b7fa;
+    }
   </style>
   <body>
     <header>
@@ -658,12 +690,13 @@
     <canvas id="map" width="156" height="156"></canvas
     ><button id="call"></button>
     <footer>
-      W A S D　Move　 /　 Mouse　Look　 /　 Esc　Pause look　 /　 Shift　Boost　
+      W A S D　Move　 /　 Mouse　Look　 /　 Esc　Free mouse　 /　 Shift　Boost　
       /　 E　Interact　 /　 M　Map
     </footer>
     <div id="touch" aria-label="Movement joystick"><div id="thumb"></div></div>
     <div id="reticle"></div>
     <button id="jump" aria-label="Jump">↑</button>
+    <button id="resume" hidden>Click to center mouse</button>
     <dialog id="panel"></dialog>
   </body>
 </html>

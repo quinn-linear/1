@@ -56,6 +56,7 @@ export function workshop(scene) {
     groups.get(group).list.push([matrix, color]);
   }
   function finish() {
+    const nearby = [];
     const matte = new T.MeshLambertMaterial(),
       shine = new T.MeshBasicMaterial();
     for (let { list, key, lit } of groups.values()) {
@@ -70,7 +71,14 @@ export function workshop(scene) {
       });
       batch.computeBoundingSphere();
       scene.add(batch);
+      nearby.push(batch);
     }
+    return (pos) => {
+      for (const batch of nearby) {
+        const { center, radius } = batch.boundingSphere;
+        batch.visible = center.distanceToSquared(pos) < (radius + 14) ** 2;
+      }
+    };
   }
   function portal(x, z, angle) {
     place(x, z, angle);
