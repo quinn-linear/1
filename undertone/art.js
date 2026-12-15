@@ -167,7 +167,8 @@ base.width = base.height = 1200;
 const b = base.getContext("2d");
 b.scale(2, 2);
 const rand = random("plankton");
-let habitat = -1;
+let habitat = -1,
+  aspect = 0;
 base.className = "seabed";
 base.setAttribute("aria-hidden", "true");
 document.getElementById("sea").before(base);
@@ -197,11 +198,19 @@ const rays = Array.from({ length: 14 }, (_, i) => [
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 export function paint(c, r, aim, frame) {
   c.clearRect(0, 0, 600, 600);
-  if (habitat !== r.level) {
+  // Spread the original Daily coordinates across the viewport. Only area-of-effect
+  // rings follow the board projection; creatures, sights and text keep their shape.
+  const ratio = c.canvas.width / c.canvas.height,
+    scale = Math.min(1.35, Math.sqrt(Math.max(ratio, 1 / ratio)));
+  const sx = scale / Math.max(1, ratio),
+    sy = scale / Math.max(1, 1 / ratio);
+  const viewAspect = Math.round(ratio * 100) / 100;
+  if (habitat !== r.level || aspect !== viewAspect) {
     habitat = r.level;
-    seabed(b, habitat);
+    aspect = viewAspect;
+    seabed(b, habitat, sx, sy);
   }
-  if (!reduced.matches) tide(c, r, performance.now() / 1000);
+  if (!reduced.matches) tide(c, r, performance.now() / 1000, sx, sy);
   else frame = 0;
   if (r.level) {
     c.fillStyle = ["", "#28620e42", "#61205342", "#8c234944", "#0a004683"][
@@ -229,8 +238,8 @@ export function paint(c, r, aim, frame) {
         continue;
       c.moveTo(aim.x, aim.y);
       c.lineTo(a.px, a.py);
-      c.moveTo(a.px + 16, a.py);
-      c.arc(a.px, a.py, 16, 0, tau);
+      c.moveTo(a.px + 16 * sx, a.py);
+      c.ellipse(a.px, a.py, 16 * sx, 16 * sy, 0, 0, tau);
     }
     c.strokeStyle = "#aafef459";
     c.stroke();
@@ -248,10 +257,10 @@ export function paint(c, r, aim, frame) {
       a.until > r.t ? 0.13 + 0.6 * Math.max(0, 1 - (a.until - r.t) / 75) : 1;
     c.drawImage(
       sprite(a.type + (a.bright ? colors.length : 0))[pose],
-      a.px - size / 2,
-      a.py - size / 2,
-      size,
-      size,
+      a.px - (size * sx) / 2,
+      a.py - (size * sy) / 2,
+      size * sx,
+      size * sy,
     );
   }
   c.globalAlpha = 1;
@@ -299,7 +308,11 @@ export function paint(c, r, aim, frame) {
       c.stroke();
     }
     c.fillStyle = surge ? "#ffdf91" : "#f1ffff";
-    c.fillText("+" + h.points, h.x, h.y - 14 - u * 28);
+    c.save();
+    c.translate(h.x, h.y);
+    c.scale(sx, sy);
+    c.fillText("+" + h.points, 0, -14 - u * 28);
+    c.restore();
     c.fillStyle = col;
     for (let j = 0; j < (surge ? 14 : 6); j++) {
       const [dx, dy] = rays[j],
@@ -317,7 +330,11 @@ export function paint(c, r, aim, frame) {
   if (targeting) {
     c.lineWidth = 1.5;
     circle(c, aim.x, aim.y, radius, "#dcfffa0a", "#c2fff5ad");
-    circle(c, aim.x, aim.y, 5, "white", "#0f4149");
+    c.save();
+    c.translate(aim.x, aim.y);
+    c.scale(sx, sy);
+    circle(c, 0, 0, 5, "white", "#0f4149");
+    c.restore();
   }
 }
 export function card(c, r) {

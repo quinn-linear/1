@@ -11,14 +11,32 @@ const $ = (id) => document.getElementById(id),
   result = $("result");
 let pixelLimit = 1080,
   slowFrames = 0;
+// CSS padding reserves a narrow strip for the overlays. The transparent
+// gameplay canvas and its input share a content box; water covers the whole tank.
 function resize() {
-  const pixels = Math.min(
-    pixelLimit,
-    Math.round(sea.clientWidth * Math.min(2, devicePixelRatio)),
+  const box = sea.getBoundingClientRect(),
+    style = getComputedStyle(sea);
+  const width =
+      box.width -
+      parseFloat(style.paddingLeft) -
+      parseFloat(style.paddingRight),
+    height =
+      box.height -
+      parseFloat(style.paddingTop) -
+      parseFloat(style.paddingBottom);
+  if (width <= 0 || height <= 0) return;
+  const scale = Math.min(
+    2,
+    devicePixelRatio,
+    pixelLimit / Math.max(width, height),
   );
-  if (!pixels) return;
-  sea.width = sea.height = pixels;
-  ctx.setTransform(pixels / 600, 0, 0, pixels / 600, 0, 0);
+  const x = Math.round(width * scale),
+    y = Math.round(height * scale);
+  if (sea.width !== x || sea.height !== y) {
+    sea.width = x;
+    sea.height = y;
+  }
+  ctx.setTransform(x / 600, 0, 0, y / 600, 0, 0);
   paint(ctx, r, aim, r.t);
 }
 new ResizeObserver(resize).observe(sea);
@@ -43,7 +61,7 @@ function layout(big) {
     "aria-label",
     big ? "Exit fullscreen" : "Enter fullscreen",
   );
-  $("expand").textContent = big ? "Exit fullscreen" : "⛶";
+  $("expand").textContent = big ? "Exit" : "⛶";
   $("screenMode").textContent = big ? "Exit fullscreen" : "Enter fullscreen";
 }
 function enterScreen() {
@@ -639,10 +657,16 @@ async function fire() {
   hint();
 }
 function point(e) {
-  const b = sea.getBoundingClientRect();
+  const b = sea.getBoundingClientRect(),
+    style = getComputedStyle(sea);
+  const left = parseFloat(style.paddingLeft),
+    top = parseFloat(style.paddingTop),
+    width = b.width - left - parseFloat(style.paddingRight),
+    height = b.height - top - parseFloat(style.paddingBottom);
+  const axis = (v, length) => Math.max(0, Math.min(600, (600 * v) / length));
   aim = {
-    x: ((e.clientX - b.left) * 600) / b.width,
-    y: ((e.clientY - b.top) * 600) / b.height,
+    x: axis(e.clientX - b.left - left, width),
+    y: axis(e.clientY - b.top - top, height),
   };
   dirty = true;
 }
@@ -657,7 +681,14 @@ sea.onpointerup = (e) => {
   if (e.pointerId !== touchId) return;
   touchId = null;
   point(e);
-  if (aim.x >= 0 && aim.y >= 0 && aim.x <= 600 && aim.y <= 600) fire();
+  const rect = sea.getBoundingClientRect();
+  if (
+    e.clientX >= rect.left &&
+    e.clientX <= rect.right &&
+    e.clientY >= rect.top &&
+    e.clientY <= rect.bottom
+  )
+    fire();
 };
 sea.onpointerdown = (e) => {
   if (e.isPrimary && e.button === 0) {
@@ -746,8 +777,11 @@ function tick(now) {
   // after sustained misses, not a single late frame or a pause.
   const delta = Math.max(0, now - last);
   slowFrames = delta > 24 ? slowFrames + 2 : Math.max(0, slowFrames - 1);
-  if (slowFrames >= 12 && sea.width > 640) {
-    pixelLimit = Math.max(640, Math.floor(sea.width * 0.82));
+  if (slowFrames >= 12 && Math.max(sea.width, sea.height) > 640) {
+    pixelLimit = Math.max(
+      640,
+      Math.floor(Math.max(sea.width, sea.height) * 0.82),
+    );
     slowFrames = 0;
     resize();
   }
