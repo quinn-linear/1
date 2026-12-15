@@ -19,14 +19,33 @@ if ARGV[2] ~= 'leave' then
   local p = cjson.decode(ARGV[2])
   p.slot = slot
   p.expires = now + 15
+  p.peer = string.sub(id,1,24)
+  if room[id] then p.mail = room[id].mail end
+  if ARGV[3] ~= '' then
+    local msg = cjson.decode(ARGV[3])
+    for _,other in pairs(room) do
+      if other.peer == msg.to and other.voice and p.voice and (other.x-p.x)^2+(other.y-p.y)^2+(other.z-p.z)^2 < 81 then
+        other.mail = other.mail or {}
+        other.mail[p.peer] = msg
+      end
+    end
+  end
   room[id] = p
+end
+local messages = {}
+if room[id] and room[id].mail then
+  for _,other in pairs(room) do
+    local m = room[id].mail[other.peer]
+    if m then m.from = other.peer; table.insert(messages,m) end
+  end
+  room[id].mail = nil
 end
 redis.call('SET',KEYS[1],cjson.encode(room),'EX',16)
 local players = {}
 for key,p in pairs(room) do
-  if key ~= id then p.expires = nil; table.insert(players,p) end
+  if key ~= id then p.expires = nil; p.mail = nil; table.insert(players,p) end
 end
-return cjson.encode({slot=slot,players=players})`;
+return cjson.encode({slot=slot,players=players,messages=messages,peer=string.sub(id,1,24)})`;
 
 export async function POST(request: Request) {
   const fail = (status: number) => new Response(null, { status });
@@ -38,11 +57,22 @@ export async function POST(request: Request) {
     request.headers.get("content-type") !== "application/json"
   )
     return fail(403);
-  if (Number(request.headers.get("content-length")) > 1024) return fail(413);
+  if (Number(request.headers.get("content-length")) > 16384) return fail(413);
   const body = await request.json().catch(() => null);
   if (!body || typeof body.key !== "string" || !/^[a-f0-9]{32}$/.test(body.key))
     return fail(400);
-  const { name, x, y, z, yaw, air } = body;
+  const { name, x, y, z, yaw, air, signal } = body;
+  if (
+    signal &&
+    (typeof signal.to !== "string" ||
+      !/^[a-f0-9]{24}$/.test(signal.to) ||
+      !["offer", "answer"].includes(signal.type) ||
+      typeof signal.sdp !== "string" ||
+      signal.sdp.length > 12000 ||
+      typeof signal.nonce !== "string" ||
+      !/^[a-f0-9]{16}$/.test(signal.nonce))
+  )
+    return fail(400);
   if (
     !body.leave &&
     (typeof name !== "string" ||
@@ -64,7 +94,15 @@ export async function POST(request: Request) {
   const id = createHash("sha256").update(body.key).digest("hex");
   const pose = body.leave
     ? "leave"
-    : JSON.stringify({ name: name.trim(), x, y, z, yaw, air });
+    : JSON.stringify({
+        name: name.trim(),
+        x,
+        y,
+        z,
+        yaw,
+        air,
+        voice: body.voice === true,
+      });
   try {
     const reply = await fetch(url, {
       method: "POST",
@@ -73,13 +111,29 @@ export async function POST(request: Request) {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(["EVAL", sync, 1, room, id, pose]),
+      body: JSON.stringify([
+        "EVAL",
+        sync,
+        1,
+        room,
+        id,
+        pose,
+        signal
+          ? JSON.stringify({
+              to: signal.to,
+              type: signal.type,
+              sdp: signal.sdp,
+              nonce: signal.nonce,
+            })
+          : "",
+      ]),
       signal: AbortSignal.timeout(3500),
     });
     if (!reply.ok) return fail(502);
     const { result } = await reply.json();
     if (result === "full") return fail(409);
     const state = JSON.parse(result);
+    if (!Array.isArray(state.messages)) state.messages = [];
     if (!Array.isArray(state.players)) state.players = [];
     return Response.json(state, { headers: { "Cache-Control": "no-store" } });
   } catch {

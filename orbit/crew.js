@@ -1,3 +1,4 @@
+import { voiceRoom } from "./voice.js";
 import * as T from "three";
 const colors = [
   "#a69bff",
@@ -104,7 +105,9 @@ function avatar(player) {
       ])
         resource.dispose();
     },
-    frame(dt, cam) {
+    frame(dt, cam, speaking) {
+      label.material.color.set(speaking ? 0x66ffbc : 0xffffff);
+      label.scale.set(1.86, 0.349, 1).multiplyScalar(speaking ? 1.12 : 1);
       const p = this.target;
       dest.set(p.x, p.y - 1.66, p.z);
       const delta = root.position.distanceTo(dest),
@@ -143,6 +146,7 @@ export function crew(scene, pose) {
     badge = document.createElement("div");
   badge.id = "crew";
   document.body.append(badge);
+  const voice = voiceRoom();
   let session = null;
   function clear() {
     for (const a of peers.values()) a.dispose();
@@ -155,7 +159,7 @@ export function crew(scene, pose) {
       body: JSON.stringify(
         leave
           ? { key: s.key, leave: true }
-          : { key: s.key, name: s.name, ...pose() },
+          : { key: s.key, name: s.name, ...pose(), ...voice.packet() },
       ),
       keepalive: leave,
       signal: leave ? undefined : AbortSignal.timeout(5500),
@@ -164,6 +168,7 @@ export function crew(scene, pose) {
   function stop() {
     const s = session;
     session = null;
+    voice.stop();
     if (s) {
       clearTimeout(s.timer);
       send(s, true).catch(() => {});
@@ -187,7 +192,7 @@ export function crew(scene, pose) {
         return msg;
       }
       if (!response.ok) throw Error();
-      const { slot, players } = await response.json();
+      const { slot, players, peer, messages } = await response.json();
       if (session !== s) return;
       if (!s.ready) {
         s.ready = true;
@@ -210,6 +215,7 @@ export function crew(scene, pose) {
       badge.style.setProperty("--suit", colors[slot - 1]);
       badge.textContent = `${s.name}  ·  ${players.length + 1}/8 online`;
       s.errors = 0;
+      voice.update(peer, players, messages, pose());
     } catch {
       if (session !== s) return;
       if (!s.ready) {
@@ -217,6 +223,7 @@ export function crew(scene, pose) {
         return "Could not join · Try again";
       }
       clear();
+      voice.reset();
       badge.textContent = "Reconnecting…";
       delay = Math.min(5000, 500 * 2 ** Math.min(4, s.errors++));
     }
@@ -237,6 +244,7 @@ export function crew(scene, pose) {
       const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
         n.toString(16).padStart(2, "0"),
       ).join("");
+      voice.start();
       session = { key, name, spawn, ready: false, errors: 0 };
       return pulse(session);
     },
@@ -249,7 +257,8 @@ export function crew(scene, pose) {
       }
     },
     frame(dt, cam) {
-      for (const a of peers.values()) a.frame(dt, cam);
+      for (const a of peers.values())
+        a.frame(dt, cam, voice.speaking(a.target.peer));
     },
   };
 }

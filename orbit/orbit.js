@@ -25,7 +25,7 @@ let done = new Set(),
 try {
   best = Number(localStorage.orbitBest) || 0;
 } catch {}
-const music = club($("music"), () => done.size);
+const music = club($("music"), () => done.size, world.pos);
 function show(tag, title, body, actions, closable = true) {
   panel.className = started ? "" : "intro";
   panel.innerHTML =
@@ -297,7 +297,7 @@ function lobby() {
   show(
     "Orbit / Shared lounge",
     "Join the room",
-    `Up to 8 players on this deployment. Others see your name and movements. Missions stay personal.<br><br><label>Display name<input id="pilot" maxlength="20" placeholder="Guest" autocomplete="off"></label>`,
+    `Up to 8 players on this deployment. Nearby players can hear you only when you turn on your mic (V). Voice uses direct peer connections. Missions stay personal.<br><br><label>Display name<input id="pilot" maxlength="20" placeholder="Guest" autocomplete="off"></label>`,
     [
       [
         "Join room　↗",

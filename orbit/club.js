@@ -1,4 +1,6 @@
-export function club(button, progress) {
+import { musicGain } from "./distance.js";
+export function club(button, progress, position = { x: 0, z: 0 }) {
+  let gain, volume;
   const kicks = [];
   let ctx,
     bus,
@@ -11,8 +13,8 @@ export function club(button, progress) {
     bus = ctx.createDynamicsCompressor();
     bus.threshold.value = -16;
     bus.ratio.value = 5;
-    let gain = ctx.createGain();
-    gain.gain.value = 0.62;
+    gain = ctx.createGain();
+    gain.gain.value = volume = musicGain(position);
     bus.connect(gain).connect(ctx.destination);
     filter = ctx.createBiquadFilter();
     filter.type = "lowpass";
@@ -108,6 +110,13 @@ export function club(button, progress) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   // Kick times use the same audio timeline as the drum envelopes, not the render clock.
   toggle.pulse = () => {
+    if (ctx && ctx.state === "running") {
+      const level = musicGain(position);
+      if (level !== volume) {
+        volume = level;
+        gain.gain.setTargetAtTime(level, ctx.currentTime, 0.09);
+      }
+    }
     if (!ctx || ctx.state !== "running" || reduced.matches) return 0;
     const now = ctx.getOutputTimestamp?.().contextTime ?? ctx.currentTime;
     let value = 0;
