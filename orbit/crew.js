@@ -10,6 +10,37 @@ const colors = [
   "#ff7078",
   "#94e68f",
 ];
+// Pre-render the quiet and active states so no canvas is uploaded per frame.
+function voiceBadge(active) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 192;
+  canvas.height = 112;
+  const c = canvas.getContext("2d");
+  c.fillStyle = active ? "#07352f" : "#101629";
+  c.strokeStyle = active ? "#67ffd0" : "#818ca4";
+  c.lineWidth = 4;
+  if (active) {
+    c.shadowColor = "#21ffc1";
+    c.shadowBlur = 16;
+  }
+  c.beginPath();
+  c.roundRect(21, 17, 150, 78, 39);
+  c.fill();
+  c.stroke();
+  c.strokeStyle = active ? "#90ffdc" : "#9ba6bf";
+  c.lineWidth = 10;
+  c.lineCap = "round";
+  for (let i = 0; i < 5; i++) {
+    const h = active ? [7, 16, 23, 13, 6][i] : 2;
+    c.beginPath();
+    c.moveTo(56 + i * 20, 56 - h);
+    c.lineTo(56 + i * 20, 56 + h);
+    c.stroke();
+  }
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  return map;
+}
 function avatar(player) {
   const color = colors[player.slot - 1],
     root = new T.Group(),
@@ -81,7 +112,14 @@ function avatar(player) {
   );
   label.position.y = 2.16;
   label.scale.set(1.86, 0.349, 1);
-  root.add(label);
+  const quiet = voiceBadge(false),
+    live = voiceBadge(true);
+  const meter = new T.Sprite(
+    new T.SpriteMaterial({ map: quiet, depthWrite: false }),
+  );
+  meter.position.y = 2.53;
+  meter.scale.set(0.68, 0.397, 1);
+  root.add(label, meter);
   root.position.set(player.x, player.y - 1.66, player.z);
   root.rotation.y = -player.yaw;
   let phase = 0;
@@ -102,12 +140,15 @@ function avatar(player) {
         light,
         texture,
         label.material,
+        quiet,
+        live,
+        meter.material,
       ])
         resource.dispose();
     },
     frame(dt, cam, speaking) {
       label.material.color.set(speaking ? 0x66ffbc : 0xffffff);
-      label.scale.set(1.86, 0.349, 1).multiplyScalar(speaking ? 1.12 : 1);
+      meter.material.map = speaking ? live : quiet;
       const p = this.target;
       dest.set(p.x, p.y - 1.66, p.z);
       const delta = root.position.distanceTo(dest),

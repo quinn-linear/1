@@ -7,7 +7,20 @@ export function voiceRoom() {
     button = document.createElement("button");
   button.id = "voice";
   button.hidden = true;
-  document.body.append(button);
+  const listen = document.createElement("button");
+  listen.id = "listen";
+  listen.textContent = "Tap to hear";
+  listen.hidden = true;
+  document.body.append(button, listen);
+  function resumePlayback() {
+    if (!ctx || ctx.state === "closed") return;
+    if (ctx.state !== "running") ctx.resume().then(status, status);
+    for (const l of links.values())
+      if (l.audio?.paused) l.audio.play().catch(() => {});
+  }
+  listen.onclick = resumePlayback;
+  window.addEventListener("pointerup", resumePlayback);
+  window.addEventListener("keydown", resumePlayback);
   let ctx,
     track,
     pending = false,
@@ -19,6 +32,11 @@ export function voiceRoom() {
     navigator.mediaDevices?.getUserMedia
   );
   function status() {
+    listen.hidden =
+      button.hidden ||
+      !ctx ||
+      ctx.state === "running" ||
+      ctx.state === "closed";
     button.textContent = !supported
       ? "Voice unavailable"
       : pending
@@ -27,9 +45,7 @@ export function voiceRoom() {
           ? "● Mic on · V"
           : failed
             ? "Retry mic · V"
-            : ctx?.state === "suspended"
-              ? "Enable audio"
-              : "Mic off · V";
+            : "Mic off · V";
     button.setAttribute("aria-pressed", String(!!track));
     button.title = "Nearby voice · full up to 2 m, silent beyond 9 m";
   }
@@ -45,11 +61,7 @@ export function voiceRoom() {
   async function toggle() {
     if (!ctx) return;
     if (track || pending) return mute();
-    if (ctx.state === "suspended") {
-      await ctx.resume();
-      status();
-      return;
-    }
+    resumePlayback();
     return requestMic();
   }
   async function requestMic() {
@@ -119,6 +131,7 @@ export function voiceRoom() {
     ctx?.close();
     ctx = null;
     button.hidden = true;
+    listen.hidden = true;
     failed = false;
   }
   function start() {
@@ -144,7 +157,7 @@ export function voiceRoom() {
         : pc.addTransceiver("audio", { direction: "sendrecv" }),
       gain = ctx.createGain(),
       meter = ctx.createAnalyser();
-    meter.fftSize = 256;
+    meter.fftSize = 2048;
     gain.gain.value = 0;
     gain.connect(meter).connect(ctx.destination);
     const l = {
@@ -154,7 +167,8 @@ export function voiceRoom() {
       tx,
       gain,
       meter,
-      bytes: new Uint8Array(256),
+      bytes: new Uint8Array(meter.fftSize),
+      lastSignal: -Infinity,
       created: performance.now(),
     };
     links.set(id, l);
@@ -260,9 +274,13 @@ export function voiceRoom() {
     },
     speaking(id) {
       const l = links.get(id);
-      if (!l?.source) return false;
+      if (!l?.source || ctx?.state !== "running") return false;
       l.meter.getByteTimeDomainData(l.bytes);
-      return l.bytes.some((n) => Math.abs(n - 128) > 5);
+      let energy = 0;
+      for (const n of l.bytes) energy += (n - 128) ** 2;
+      const now = performance.now();
+      if (energy / l.bytes.length > 1.5) l.lastSignal = now;
+      return now - l.lastSignal < 240;
     },
   };
 }

@@ -683,7 +683,9 @@
     #crew:not(:empty)::before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--suit,#ccc);margin-right:8px}
     @media(max-width:760px){#crew:not(:empty){bottom:calc(4% + 104px);font-size:10px}}
     #voice {position:fixed;z-index:3;right:3vw;top:88px;border-radius:22px;background:#121729ed;font:13px system-ui;color:#ebedff;border:1px solid #ffffff40;padding:10px 16px}
-    #voice[hidden]{display:none}
+    #voice[hidden],#listen[hidden]{display:none}
+    #listen {position:fixed;z-index:3;right:3vw;top:134px;border-radius:22px;background:#b1ffe4;color:#092824;font:600 13px system-ui;padding:9px 15px}
+    @media(max-width:760px){#listen{top:106px;font-size:11px}}
     #voice[aria-pressed=true]{background:#123f38;color:#92ffd7;border-color:#5fe5b0}
     @media(max-width:760px){#voice{top:68px;font-size:11px;padding:7px 10px}}
   </style>
