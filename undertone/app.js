@@ -235,8 +235,18 @@ function start() {
 }
 function sound() {
   audio.mute(data.muted);
+  audio.setMusic(!!data.musicOff);
+  $("music").textContent =
+    data.musicOff || data.muted ? "Music off" : "Music on";
   $("sound").textContent = data.muted ? "Sound off" : "Sound on";
 }
+$("music").onclick = () => {
+  data.musicOff = data.muted ? false : !data.musicOff;
+  if (!data.musicOff) data.muted = false;
+  sound();
+  audio.unlock();
+  save();
+};
 $("sound").onclick = () => {
   audio.unlock();
   data.muted = !data.muted;
@@ -311,7 +321,7 @@ function pass(i, trial = false) {
     if (checkpoint || s.assisted) {
       if (!trial) data.crossings[i] = true;
       if (s.won) {
-        const k = (trial ? "trial:" : "crossing:") + i;
+        const k = (trial ? "rush2:" : "crossing2:") + i;
         data.best[k] = Math.max(
           data.best[k] || 0,
           100000 - Math.round(s.time * 60),
@@ -344,7 +354,7 @@ function map(trial = false) {
   if (trial) {
     routes.forEach((name, i) => {
       const b = document.createElement("button"),
-        k = "trial:" + i;
+        k = "rush2:" + i;
       b.textContent =
         name +
         (data.best[k]
@@ -606,6 +616,10 @@ sea.onpointerdown = (e) => {
   }
 };
 window.undertoneBack = () => {
+  if ($("welcome").open) {
+    $("skipOpening").click();
+    return true;
+  }
   if (journey.active()) journey.back();
   else if (book.open) book.close();
   else if (menu.open && !$("map").hidden) home();
@@ -616,6 +630,7 @@ window.undertoneBack = () => {
   return true;
 };
 window.onkeydown = (e) => {
+  if ($("welcome").open) return;
   if (
     journey.active() ||
     menu.open ||
@@ -658,6 +673,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 let dirty = true;
 function tick(now) {
   requestAnimationFrame(tick);
+  if ($("welcome").open) return;
   if (
     journey.active() ||
     document.hidden ||
@@ -705,11 +721,25 @@ function tick(now) {
 }
 start();
 resize();
+function begin(silent, skip = false) {
+  $("welcome").close();
+  data.introSeen = true;
+  if (!skip) {
+    data.muted = silent;
+    sound();
+    if (!silent) audio.unlock();
+  }
+  save();
+  if (skip) home();
+  else story(0, () => home());
+}
+$("begin").onclick = () => begin(false);
+$("silent").onclick = () => begin(true);
+$("skipOpening").onclick = () => begin(false, true);
+$("welcome").oncancel = (e) => {
+  e.preventDefault();
+  begin(false, true);
+};
 if (data.introSeen) home();
-else
-  story(0, () => {
-    data.introSeen = true;
-    save();
-    home();
-  });
+else $("welcome").showModal();
 requestAnimationFrame(tick);

@@ -1,3 +1,4 @@
+import { cetacean } from "./pod.js";
 import { random } from "./reef.mjs";
 const tau = 2 * Math.PI;
 const gardens = ["#64f7b7", "#72c9ff", "#ff7599", "#bb93ff"];
@@ -9,7 +10,7 @@ function dot(c, x, y, r, color) {
   c.fill();
 }
 // Paint high-detail fronds and polyps once, then sway whole clusters in perspective.
-function plant(kind, hue) {
+export function plant(kind, hue) {
   const key = kind + hue;
   if (tiles.has(key)) return tiles.get(key);
   const image = document.createElement("canvas");
@@ -142,33 +143,29 @@ const shoals = Array.from({ length: 16 }, (_, i) => {
   ]);
 });
 export function wildlife(c, s, project, focus, w, h, t, tint, index) {
-  // A distant pod crosses the lit surface, well above the sight.
-  for (let j = 0; j < 3; j++) {
-    const size = Math.min(w, h) * (j === 0 ? 0.135 : 0.065),
-      x =
-        w * (0.82 - ((t * 0.033 + index * 0.15) % 1.55)) +
-        (j === 0 ? 0 : j * size * 2.7);
+  // A mother and calf on a banked pass above the racing line.
+  for (let j = 1; j >= 0; j--) {
+    const phase = t * 0.28 + index * 1.42 - j * 0.51;
+    const depth = 54 + 18 * Math.cos(phase),
+      [x, y] = project(
+        s.x * 0.72 + Math.cos(phase + 1) * 32,
+        s.y * 0.74 +
+          depth * (h / focus) * (0.27 - 0.085 * j) +
+          Math.sin(phase * 2) * 2,
+        depth,
+      );
+    const length = (focus * (j ? 5.4 : 11)) / depth;
+    if (x < -length * 1.5 || x > w + length * 1.5) continue;
     c.save();
-    c.translate(x, h * (0.16 + j * 0.046) + Math.sin(t + j) * size * 0.13);
-    c.scale(size, size);
-    c.rotate(-0.09);
-    c.fillStyle = "#031b33";
-    c.globalAlpha = 0.55;
-    const bend = 0.18 * Math.sin(t * 1.6 + j);
-    c.beginPath();
-    c.moveTo(-1, 0);
-    c.bezierCurveTo(-0.94, -0.34, -0.21, -0.32, 0.88, bend);
-    c.lineTo(1.16, bend - 0.22);
-    c.lineTo(1.08, bend);
-    c.lineTo(1.16, bend + 0.18);
-    c.lineTo(0.88, bend + 0.06);
-    c.bezierCurveTo(0.18, 0.14, -0.87, 0.43, -1, 0);
-    c.fill();
-    c.beginPath();
-    c.moveTo(-0.52, 0.12);
-    c.quadraticCurveTo(-0.23, 0.5, 0.05, 0.46);
-    c.lineTo(-0.27, 0.08);
-    c.fill();
+    // Opaque faces keep the far-side fins behind the body.
+    cetacean(
+      c,
+      x,
+      y,
+      length,
+      t + j,
+      Math.atan2(0.48 * Math.sin(phase), Math.sin(phase + 1)),
+    );
     c.restore();
   }
   // The same schools pass at the same course positions on each run.

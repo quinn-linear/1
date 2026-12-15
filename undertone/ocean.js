@@ -1,3 +1,5 @@
+import { cetacean } from "./pod.js";
+import { plant } from "./living.js";
 import { garden, wildlife } from "./living.js";
 import { random } from "./reef.mjs";
 import { specimen } from "./art.js";
@@ -37,8 +39,8 @@ const stories = [
   ],
   [
     "The sea remembers",
-    "Five voices meet. The whole ocean hums beneath your wings.",
-    "A small ray answers from the shallows. This time, you sing back.",
+    "Five voices meet. Across the ridge, the calf hears her mother sing back.",
+    "Two tails slip beneath the waves together. Luma carries their song home.",
   ],
 ];
 export { stories };
@@ -217,6 +219,194 @@ function ray(c, project, t, tint, state = null) {
   c.stroke();
   c.restore();
 }
+export const prologue = [
+  [
+    "The singing sea",
+    "Each winter, five reefs sang a path home for the whales.",
+  ],
+  [
+    "The night of the quake",
+    "A ridge split the sea floor. One by one, the reefs fell silent.",
+  ],
+  [
+    "A voice in the dark",
+    "On the wrong side of the ridge, a calf called for her mother. No answering song came.",
+  ],
+  [
+    "The last note",
+    "Luma felt a single note humming in the sand. The little ray tucked it beneath her wings.",
+  ],
+  [
+    "Five drops",
+    "Send ripples through each reef. Ride the bright currents between them, and lead the calf home.",
+  ],
+];
+export function opening(c, w, h, shot, p) {
+  const u = Math.min(w, h),
+    cx = w * 0.5,
+    cy = h * 0.36,
+    time = shot * 4.6 + p * 4.6;
+  const colour = shot === 1 ? "#8f95ff" : "#72ffde";
+  sky(c, w, h, colour);
+  glow(c, cx, cy, u * 0.67, colour);
+  for (const [x, y, z] of dust) {
+    c.fillStyle = "#bcfffc77";
+    c.fillRect(
+      (x / 64 + 0.5) * w,
+      ((y / 44 + 0.5 - time * 0.011 + 1) % 1) * h,
+      1 + z * 0.012,
+      1 + z * 0.012,
+    );
+  }
+  if (shot === 0 || shot === 1 || shot === 4) {
+    let end;
+    for (let j = 0; j < 5; j++) {
+      const x = w * (0.1 + j * 0.2),
+        y =
+          h * (0.43 + 0.073 * Math.sin(j * 3.9)) +
+          (shot === 1 ? Math.max(0, p - 0.15 * j) * u * 0.16 : 0);
+      const radius = u * (0.046 + 0.013 * Math.cos(j * 3.9));
+      const lit =
+        shot === 0 ||
+        (shot === 1 && p < 0.14 + j * 0.15) ||
+        (shot === 4 && j * 0.19 < p);
+      if (end && lit) {
+        c.lineWidth = 2;
+        c.strokeStyle = "#bafff7";
+        c.beginPath();
+        c.moveTo(...end);
+        c.quadraticCurveTo(x - w * 0.1, y - u * 0.18, x, y);
+        c.stroke();
+      }
+      path(
+        c,
+        [
+          [x - radius * 2, h],
+          [x - radius, y + 15],
+          [x, y],
+          [x + radius, y + 15],
+          [x + radius * 2, h],
+        ],
+        "#072338",
+      );
+      c.save();
+      c.globalAlpha = lit ? 1 : 0.3;
+      c.drawImage(
+        plant(
+          j % 3,
+          ["#63ffcc", "#96ff69", "#ffce81", "#ff7ba6", "#96a1ff"][j],
+        ),
+        x - radius,
+        y - radius * 1.4,
+        radius * 2,
+        radius * 2,
+      );
+      c.restore();
+      if (lit) {
+        glow(c, x, y - radius * 0.6, radius * 2, colour);
+        c.beginPath();
+        c.arc(
+          x,
+          y - radius * 0.6,
+          radius * (0.6 + ((p * 2 + j * 0.2) % 1)),
+          0,
+          tau,
+        );
+        c.strokeStyle = "#ddfff59a";
+        c.stroke();
+      }
+      end = [x, y];
+    }
+    if (shot === 0) {
+      cetacean(c, w * (0.89 - p * 0.57), h * 0.21, u * 0.2, time, 0.27);
+      cetacean(
+        c,
+        w * (1.16 - p * 0.61),
+        h * 0.27,
+        u * 0.105,
+        time + 0.8,
+        0.34,
+        false,
+      );
+    }
+    if (shot === 1) {
+      for (let j = 0; j < 9; j++) {
+        const x = w * (0.46 + j * 0.026),
+          y = h * (0.9 - p * (0.35 + 0.26 * Math.sin(j * 2) ** 2));
+        path(
+          c,
+          [
+            [x - u * 0.08, h],
+            [x, y],
+            [x + u * 0.12, h],
+          ],
+          j % 2 ? "#0b3147" : "#02182a",
+        );
+      }
+      c.fillStyle = "rgba(0,5,23," + p * 0.58 + ")";
+      c.fillRect(0, 0, w, h);
+    }
+  } else {
+    for (let i = 0; i < 11; i++) {
+      const size = u * (0.22 + 0.1 * Math.sin(i * 21));
+      c.drawImage(
+        plant(i % 3, i % 2 ? "#73abff" : "#55e9d0"),
+        (i * w) / 10 - size / 2,
+        h * 0.61 - size,
+        size,
+        size,
+      );
+    }
+    if (shot === 2) {
+      const x = w * (0.72 - 0.33 * p),
+        y = cy + Math.sin(p * 5) * u * 0.04;
+      cetacean(c, x, y, u * (0.24 + 0.09 * p), time, 0.32 - 0.52 * p);
+      for (let j = 0; j < 3; j++) {
+        const f = (p * 2 + j / 3) % 1;
+        c.globalAlpha = 1 - f;
+        c.beginPath();
+        c.arc(x - u * 0.22, y, u * 0.35 * f, 2.2, 4.12);
+        c.strokeStyle = colour;
+        c.lineWidth = 2;
+        c.stroke();
+      }
+      c.globalAlpha = 1;
+    }
+  }
+  if (shot >= 3) {
+    const scale = u * (shot === 3 ? 0.18 - 0.05 * p : 0.062),
+      x = shot === 3 ? cx : w * (0.05 + 0.9 * p),
+      y = shot === 3 ? cy - u * 0.08 : cy - u * 0.12;
+    const noteY = shot === 3 ? cy + u * (0.16 - 0.24 * p) : y;
+    glow(c, x, noteY, u * 0.12, "#ffce73");
+    ray(
+      c,
+      (a, b, z) => [x + a * scale, y - (z * 0.5 + b) * scale],
+      time,
+      colour,
+    );
+    glow(c, x, noteY, u * 0.045, "#fff6af");
+    if (shot === 4)
+      for (let j = 0; j < 5; j++) {
+        const f = p - j * 0.19;
+        if (f < 0 || f > 0.3) continue;
+        c.beginPath();
+        c.ellipse(
+          w * (0.1 + j * 0.2),
+          h * 0.42,
+          f * u * 0.51,
+          f * u * 0.21,
+          0,
+          0,
+          tau,
+        );
+        c.strokeStyle = "#ffdf93";
+        c.stroke();
+      }
+  }
+  c.fillStyle = "rgba(0,8,24," + Math.max(0, 1 - Math.min(p, 1 - p) * 12) + ")";
+  c.fillRect(0, 0, w, h);
+}
 export function film(c, w, h, index, f) {
   const t = f * 7,
     col = palettes[Math.max(0, index - 1) % 4];
@@ -255,6 +445,8 @@ export function film(c, w, h, index, f) {
     }
   }
   if (index === 5) {
+    cetacean(c, w * (0.95 - 0.68 * f), h * 0.19, u * 0.18, t, 0.22);
+    cetacean(c, w * (1.2 - 0.67 * f), h * 0.245, u * 0.095, t + 0.7, 0.27);
     ray(
       c,
       (x, y, z) => [
@@ -368,6 +560,36 @@ export function swim(c, w, h, s, index, calm) {
       true,
     );
   }
+  for (const a of s.hazards) {
+    if (a.passed || a.z - s.z > 93) continue;
+    const z = a.z - s.z + 6,
+      [x, y] = project(a.x, a.y, z),
+      r = (focus * a.radius) / z;
+    c.save();
+    c.translate(x, y);
+    c.beginPath();
+    c.arc(0, 0, r, 0, tau);
+    c.fillStyle = "#ff4f663d";
+    c.fill();
+    c.strokeStyle = "#ffafa0";
+    c.lineWidth = 1.5;
+    c.stroke();
+    c.rotate(t * 0.34);
+    c.beginPath();
+    for (let j = 0; j < 36; j++) {
+      const angle = (j * tau) / 36,
+        reach = (j % 2 ? 0.52 : 1) * r;
+      c.lineTo(Math.cos(angle) * reach, Math.sin(angle) * reach);
+    }
+    c.closePath();
+    c.fillStyle = "#721b48";
+    c.strokeStyle = "#ff8875";
+    c.lineWidth = 2;
+    c.fill();
+    c.stroke();
+    glow(c, 0, 0, r * 0.65, "#ff354f");
+    c.restore();
+  }
   for (let i = s.gates.length - 1; i >= s.passed; i--) {
     const g = s.gates[i],
       z = g.z - s.z + 6;
@@ -433,7 +655,31 @@ export function swim(c, w, h, s, index, calm) {
     tint,
     calm ? null : s,
   );
-  if (s.flash > 0) {
+  const danger = s.hazards.find((a) => !a.passed && a.z - s.z < 74);
+  if (danger) {
+    c.save();
+    const y = Math.max(68, h * 0.19);
+    c.fillStyle = "#2d1025dd";
+    c.fillRect(cx - 88, y - 17, 176, 25);
+    c.fillStyle = "#ffdebe";
+    c.font = "bold 14px system-ui";
+    c.textAlign = "center";
+    c.fillText("Dodge the red urchin", cx, y);
+    if (Math.hypot(danger.x - s.x, danger.y - s.y) <= danger.radius) {
+      c.strokeStyle = "#ff6a64";
+      c.lineWidth = 4;
+      c.beginPath();
+      c.arc(cx, cy, 18, 0, tau);
+      c.stroke();
+    }
+    c.restore();
+  }
+  if (s.slow > 0) {
+    c.fillStyle = "#ffb097";
+    c.font = "bold 19px system-ui";
+    c.textAlign = "center";
+    c.fillText("Urchin · slowed", cx, h * 0.28);
+  } else if (s.flash > 0) {
     c.globalAlpha = Math.min(1, s.flash * 4);
     c.font = "bold 19px system-ui";
     c.textAlign = "center";

@@ -1,3 +1,4 @@
+import { seabed, tide } from "./lagoon.js";
 import { random, radius } from "./reef.mjs";
 export const colors = [
   "#58fce1",
@@ -31,11 +32,19 @@ function halo(c, x, y, r, color) {
 export function specimen(c, type, phase, bright) {
   const color = colors[type];
   c.save();
-  c.rotate(0.35 * Math.sin(phase));
+  const pulse = Math.sin(phase);
+  c.rotate((type === 5 || type === 3 ? 0.08 : 0.24) * pulse);
+  if (type === 0) c.scale(1 + 0.15 * pulse, 1 - 0.12 * pulse);
+  if (type === 1) c.scale(1 + 0.16 * pulse, 1 - 0.1 * pulse);
+  if (type === 6) c.scale(1 + 0.1 * pulse, 1 - 0.14 * pulse);
   halo(c, 0, 0, bright ? 40 : 26, color);
   c.lineWidth = 1.25;
   c.strokeStyle = color;
-  c.fillStyle = color + "66";
+  const shell = c.createRadialGradient(-4, -6, 1, 0, 0, 15);
+  shell.addColorStop(0, "#e5ffff");
+  shell.addColorStop(0.37, color + "df");
+  shell.addColorStop(1, color + "28");
+  c.fillStyle = shell;
   if (type === 0) {
     for (let j = -1; j <= 1; j++) {
       c.beginPath();
@@ -75,6 +84,7 @@ export function specimen(c, type, phase, bright) {
   }
   if (type === 2) {
     c.rotate(phase * 0.25);
+    c.scale(1 + 0.09 * pulse, 1 + 0.09 * pulse);
     for (let i = 0; i < 8; i++) {
       c.rotate(tau / 8);
       c.beginPath();
@@ -104,16 +114,16 @@ export function specimen(c, type, phase, bright) {
     c.beginPath();
     c.ellipse(0, 0, 12, 7, 0, 0, tau);
     c.moveTo(-10, 0);
-    c.lineTo(-17, -7);
-    c.lineTo(-17, 7);
+    c.lineTo(-17 + 3 * Math.sin(phase * 2), -7 + pulse * 4);
+    c.lineTo(-17 + 3 * Math.sin(phase * 2), 7 + pulse * 4);
     c.closePath();
     c.fill();
     c.stroke();
     c.beginPath();
     c.moveTo(6, -5);
-    c.quadraticCurveTo(8, -17, 16, -11);
+    c.quadraticCurveTo(8, -17, 16, -11 + pulse * 3);
     c.stroke();
-    circle(c, 16, -11, 3, "white");
+    circle(c, 16, -11 + pulse * 3, 2.6 + pulse * 0.7, "white");
     circle(c, 7, -1, 1.5, "white");
   }
   if (type === 5) {
@@ -125,7 +135,13 @@ export function specimen(c, type, phase, bright) {
       c.moveTo(i * 4, -2);
       c.lineTo(i * 5 + 4, -8);
       c.stroke();
-      circle(c, i * 7, -13 + Math.abs(i) * 3, 2, color);
+      circle(
+        c,
+        i * 7,
+        -13 + Math.abs(i) * 3,
+        2.4 + Math.sin(phase + i) * 1.4,
+        color,
+      );
     }
   }
   if (type === 6) {
@@ -151,42 +167,12 @@ base.width = base.height = 1200;
 const b = base.getContext("2d");
 b.scale(2, 2);
 const rand = random("plankton");
-const ocean = b.createLinearGradient(0, 0, 320, 600);
-ocean.addColorStop(0, "#105160");
-ocean.addColorStop(0.48, "#082c42");
-ocean.addColorStop(1, "#08162f");
-b.fillStyle = ocean;
-b.fillRect(0, 0, 600, 600);
-for (let i = 0; i < 22; i++) {
-  const x = rand() * 850;
-  b.fillStyle = "#6efbeb06";
-  b.beginPath();
-  b.moveTo(x, 0);
-  b.lineTo(x + rand() * 90, 0);
-  b.lineTo(x - 260, rand() * 450 + 120);
-  b.fill();
-}
-for (let i = 0; i < 48; i++) {
-  b.beginPath();
-  for (let x = -10; x < 620; x += 6)
-    b.lineTo(
-      x,
-      510 +
-        i * 4 +
-        35 * Math.sin(x / 87 + i * 0.09) +
-        16 * Math.cos(x / 34 + i * 0.05) -
-        0.001 * (x - 300) ** 2,
-    );
-  b.strokeStyle = "#91e1ee13";
-  b.stroke();
-}
-for (let i = 0; i < 720; i++)
-  circle(b, rand() * 600, rand() * 600, rand() * 1.2, "#affeef40");
+let habitat = -1;
 base.className = "seabed";
 base.setAttribute("aria-hidden", "true");
 document.getElementById("sea").before(base);
 // Cache a short breathing cycle so dense blooms don't require 64 rotated gradients.
-const poses = 32;
+const poses = 24;
 const sprites = [];
 function sprite(i) {
   return (sprites[i] ??= Array.from({ length: poses }, (_, pose) => {
@@ -208,8 +194,15 @@ const rays = Array.from({ length: 14 }, (_, i) => [
   Math.cos(i * 2.4),
   Math.sin(i * 2.4),
 ]);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 export function paint(c, r, aim, frame) {
   c.clearRect(0, 0, 600, 600);
+  if (habitat !== r.level) {
+    habitat = r.level;
+    seabed(b, habitat);
+  }
+  if (!reduced.matches) tide(c, r, performance.now() / 1000);
+  else frame = 0;
   if (r.level) {
     c.fillStyle = ["", "#28620e42", "#61205342", "#8c234944", "#0a004683"][
       r.level
@@ -243,15 +236,22 @@ export function paint(c, r, aim, frame) {
     c.stroke();
   }
   for (const a of r.animals) {
-    const pose = Math.floor(((a.phase + frame * 0.045) * poses) / tau) % poses;
+    const pose =
+      Math.floor(
+        ((a.phase +
+          frame * [0.047, 0.062, 0.029, 0.036, 0.075, 0.051, 0.067][a.type]) *
+          poses) /
+          tau,
+      ) % poses;
+    const size = 74 + (17 * a.py) / 600 + 5 * Math.sin(a.phase + frame * 0.018);
     c.globalAlpha =
       a.until > r.t ? 0.13 + 0.6 * Math.max(0, 1 - (a.until - r.t) / 75) : 1;
     c.drawImage(
       sprite(a.type + (a.bright ? colors.length : 0))[pose],
-      a.px - 42,
-      a.py - 42,
-      84,
-      84,
+      a.px - size / 2,
+      a.py - size / 2,
+      size,
+      size,
     );
   }
   c.globalAlpha = 1;

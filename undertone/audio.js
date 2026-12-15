@@ -67,6 +67,87 @@ export function createAudio() {
     }
   }
 
+  let music,
+    musicOff = false,
+    restartScore;
+  function score() {
+    music = gain(musicOff ? 0 : 0.78, mix);
+    const left = pan(-0.42, music),
+      right = pan(0.42, music);
+    // D minor pentatonic: leave the upper register for each live bloom.
+    const chords = [
+      [0, 7, 14, 17],
+      [-5, 2, 10, 12],
+      [-2, 5, 12, 15],
+      [-9, 0, 7, 15],
+      [-5, 5, 10, 14],
+      [0, 7, 12, 17],
+    ];
+    const melody = [19, 22, 24, 17, 26, 19, 15, 24, 22, 17, 14, 12];
+    let bar = 0,
+      next = ctx.currentTime + 0.05;
+    function note(bus, semi, at, length, attack, volume, detune) {
+      const o = ctx.createOscillator(),
+        env = gain(0, bus);
+      o.frequency.value = 146.83 * 2 ** (semi / 12);
+      o.detune.value = detune;
+      env.gain.setValueAtTime(0, at);
+      env.gain.linearRampToValueAtTime(volume, at + attack);
+      env.gain.exponentialRampToValueAtTime(0.0001, at + length);
+      o.connect(env);
+      o.start(at);
+      o.stop(at + length + 0.02);
+    }
+    function schedule() {
+      if (
+        musicOff ||
+        muted ||
+        ctx.state === 'closed' ||
+        ctx.state === 'suspended' ||
+        document.hidden
+      )
+        return;
+      if (next < ctx.currentTime - 0.1) next = ctx.currentTime + 0.05;
+      if (next > ctx.currentTime + 1) return;
+      const chord = chords[bar % chords.length];
+      chord.forEach((n, i) => {
+        const when = next + i * 0.18;
+        note(i % 2 ? left : right, n, when, 12, 3.3, 0.061 - i * 0.007, -3);
+        note(i % 2 ? right : left, n, when + 0.08, 11, 3.6, 0.027, 4);
+      });
+      for (let i = 0; i < 2; i++)
+        note(
+          i ? right : left,
+          melody[(bar * 2 + i) % melody.length],
+          next + 1.2 + i * 2.4,
+          4.8,
+          0.16,
+          0.019,
+          0,
+        );
+      bar++;
+      next += 6.4;
+    }
+    restartScore = () => {
+      next = ctx.currentTime + 0.05;
+      schedule();
+    };
+    schedule();
+    setInterval(schedule, 400);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) ctx.suspend().catch(() => {});
+      else ctx.resume().catch(() => {});
+    });
+  }
+  function setMusic(off) {
+    const resume = musicOff && !off;
+    musicOff = off;
+    if (resume) restartScore?.();
+    if (music) {
+      music.gain.cancelScheduledValues(ctx.currentTime);
+      music.gain.setTargetAtTime(off ? 0 : 0.78, ctx.currentTime, 0.15);
+    }
+  }
   function reset() {
     nextBloom = 0;
     if (!ctx) return;
@@ -80,7 +161,10 @@ export function createAudio() {
     const bus = gain(1, mix);
     const input = gain(1, bus);
     // Two dark, uneven reflections suggest depth without a feedback loop.
-    for (const [seconds, side] of [[0.143, -0.6], [0.317, 0.6]]) {
+    for (const [seconds, side] of [
+      [0.143, -0.6],
+      [0.317, 0.6],
+    ]) {
       const delay = ctx.createDelay();
       delay.delayTime.value = seconds;
       input.connect(delay);
@@ -108,6 +192,7 @@ export function createAudio() {
       compressor.connect(master);
       mix = gain(1, compressor);
       ocean();
+      score();
       reset();
       mute(muted);
     }
@@ -115,14 +200,19 @@ export function createAudio() {
   }
 
   function mute(value) {
+    const resume = muted && !value;
     muted = Boolean(value);
+    if (resume) restartScore?.();
     if (!master) return;
     const level = master.gain;
     const now = ctx.currentTime;
     const current = level.value;
     level.cancelScheduledValues(now);
     level.setValueAtTime(current, now);
-    level.linearRampToValueAtTime(muted ? 0 : 0.54, now + (muted ? 0.018 : 0.08));
+    level.linearRampToValueAtTime(
+      muted ? 0 : 0.54,
+      now + (muted ? 0.018 : 0.08),
+    );
   }
 
   function voice(source, output, time, attack, length, volume) {
@@ -163,7 +253,15 @@ export function createAudio() {
     for (let i = 0; i < 5; i++) {
       const f = 260 + Math.random() * 580;
       const out = pan(Math.random() - 0.5, round.input);
-      ring(out, t + 0.035 * i + Math.random() * 0.03, f, f * 1.46, 0.007, 0.14, 0.056);
+      ring(
+        out,
+        t + 0.035 * i + Math.random() * 0.03,
+        f,
+        f * 1.46,
+        0.007,
+        0.14,
+        0.056,
+      );
     }
   }
 
@@ -173,22 +271,32 @@ export function createAudio() {
     // Group simultaneous collisions into one accent; bound mobile polyphony.
     if (t < nextBloom || round.sources.size >= 60) return;
     nextBloom = t + 0.036;
+    if (!musicOff) {
+      const level = music.gain;
+      level.cancelScheduledValues(t);
+      level.setTargetAtTime(0.38, t, 0.08);
+      level.setTargetAtTime(0.78, t + 0.5, 0.6);
+    }
     const depth = Math.max(0, Math.floor(chainDepth));
-    const step = depth < scale.length ? depth : 6 + (depth - 6) % 5;
+    const step = depth < scale.length ? depth : 6 + ((depth - 6) % 5);
     const f = 146.83 * 2 ** (scale[step] / 12);
-    const out = pan(Math.max(-1, Math.min(1, xNormalized * 2 - 1)) * 0.8, round.input);
+    const out = pan(
+      Math.max(-1, Math.min(1, xNormalized * 2 - 1)) * 0.8,
+      round.input,
+    );
     ring(out, t, f * 1.045, f, 0.009, 1.34, 0.135);
     ring(out, t + 0.012, f * 2.018, f * 1.997, 0.021, 0.74, 0.056);
     ring(out, t, f * 3.53, f * 3.49, 0.004, 0.22, 0.036);
     spray(out, t, f * 4, 0.18, 0.12);
-    if (depth >= 3) ring(out, t + 0.064, f * 0.749, f * 0.75, 0.07, 1.52, 0.055);
+    if (depth >= 3)
+      ring(out, t + 0.064, f * 0.749, f * 0.75, 0.07, 1.52, 0.055);
   }
 
   function finish() {
     if (!ctx || muted) return;
     const t = ctx.currentTime;
     [73.42, 146.83, 220, 329.63, 440, 587.33].forEach((f, i) => {
-      const out = pan((i % 2 ? 1 : -1) * i / 10, round.input);
+      const out = pan(((i % 2 ? 1 : -1) * i) / 10, round.input);
       const start = t + i * 0.105;
       ring(out, start, f * 0.992, f, 0.095, 3.6, 0.14 - i * 0.014);
       ring(out, start, f * 2.012, f * 2, 0.18, 2.1, 0.035);
@@ -196,5 +304,18 @@ export function createAudio() {
     spray(round.input, t, 1300, 1.8, 0.16);
   }
 
-  return { unlock, mute, drop, bloom, finish, reset };
+  function cue(shot) {
+    if (!ctx || muted) return;
+    const t = ctx.currentTime,
+      out = round.input;
+    if (shot === 1) {
+      spray(out, t, 165, 0.12, 3, 0.29);
+      ring(out, t, 95, 42, 0.25, 3.7, 0.13);
+    } else if (shot === 2) {
+      ring(out, t, 220, 329.63, 0.32, 2.4, 0.095);
+      ring(out, t + 1.25, 329.63, 146.83, 0.4, 2.7, 0.077);
+    } else if (shot === 4) finish();
+    else bloom(shot === 0 ? 2 : 5, 0.5);
+  }
+  return { unlock, mute, drop, bloom, finish, reset, setMusic, cue };
 }
