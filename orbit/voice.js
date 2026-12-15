@@ -11,7 +11,40 @@ export function voiceRoom() {
   listen.id = "listen";
   listen.textContent = "Tap to hear";
   listen.hidden = true;
-  document.body.append(button, listen);
+  const info = document.createElement("div");
+  info.id = "voiceInfo";
+  info.hidden = true;
+  document.body.append(button, listen, info);
+  let input,
+    monitor,
+    nearby = 0,
+    waitingSince = 0;
+  function sample(l) {
+    if (!l?.source || ctx?.state !== "running") return false;
+    l.meter.getFloatTimeDomainData(l.bytes);
+    let energy = 0;
+    for (const n of l.bytes) energy += n * n;
+    const now = performance.now();
+    if (energy / l.bytes.length > 0.00001) l.lastSignal = now;
+    return now - l.lastSignal < 300;
+  }
+  function refresh() {
+    const talking = sample(input);
+    button.classList.toggle("speaking", talking);
+    const connected = Array.from(links.values()).filter(
+      (l) => l.pc.connectionState === "connected",
+    ).length;
+    const state = !nearby
+      ? "No one in range"
+      : connected
+        ? connected + " of " + nearby + " linked"
+        : performance.now() - waitingSince > 10000
+          ? "Voice not connected"
+          : "Connecting voice…";
+    const label =
+      (track ? (talking ? "Mic picking up · " : "Mic quiet · ") : "") + state;
+    if (info.textContent !== label) info.textContent = label;
+  }
   function resumePlayback() {
     if (!ctx || ctx.state === "closed") return;
     if (ctx.state !== "running") ctx.resume().then(status, status);
@@ -52,6 +85,9 @@ export function voiceRoom() {
   function mute() {
     generation++;
     pending = false;
+    input?.source.disconnect();
+    input = null;
+    button.classList.remove("speaking");
     track?.stop();
     track = null;
     for (const l of links.values())
@@ -82,7 +118,19 @@ export function voiceRoom() {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
+      const meter = ctx.createAnalyser();
+      meter.fftSize = 2048;
+      const source = ctx.createMediaStreamSource(stream);
+      // Measure input locally without routing the player's own mic to the speakers.
+      source.connect(meter);
+      input = {
+        source,
+        meter,
+        bytes: new Float32Array(meter.fftSize),
+        lastSignal: -Infinity,
+      };
       track = mic;
+      resumePlayback();
       mic.onended = mute;
       failed = false;
       for (const l of links.values())
@@ -122,12 +170,16 @@ export function voiceRoom() {
     l.audio?.pause();
   }
   function reset() {
+    nearby = 0;
+    waitingSince = 0;
     for (const l of links.values()) drop(l);
     outbox.clear();
     mute();
   }
   function stop() {
     reset();
+    clearInterval(monitor);
+    info.hidden = true;
     ctx?.close();
     ctx = null;
     button.hidden = true;
@@ -140,6 +192,9 @@ export function voiceRoom() {
     if (supported) {
       try {
         ctx = new AudioContext();
+        info.hidden = false;
+        refresh();
+        monitor = setInterval(refresh, 80);
         ctx.onstatechange = status;
         ctx.resume().catch(status);
       } catch {
@@ -167,7 +222,7 @@ export function voiceRoom() {
       tx,
       gain,
       meter,
-      bytes: new Uint8Array(meter.fftSize),
+      bytes: new Float32Array(meter.fftSize),
       lastSignal: -Infinity,
       created: performance.now(),
     };
@@ -184,6 +239,9 @@ export function voiceRoom() {
       l.source.connect(gain);
     };
     pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "disconnected")
+        l.disconnected = performance.now();
+      if (pc.connectionState === "connected") l.disconnected = 0;
       if (["failed", "closed"].includes(pc.connectionState)) drop(l);
     };
     return l;
@@ -212,13 +270,19 @@ export function voiceRoom() {
             }
           };
         });
-      if (links.get(id) === l)
+      // Resend the complete description as late candidates arrive. Redis keeps
+      // the newest message per pair, so a delayed poll still sees every address.
+      const publish = () => {
+        if (links.get(id) !== l || pc.connectionState === "connected") return;
         outbox.set(id, {
           to: id,
           type: pc.localDescription.type,
           sdp: pc.localDescription.sdp,
           nonce,
         });
+      };
+      pc.onicecandidate = publish;
+      publish();
     } catch {
       drop(l);
     }
@@ -230,16 +294,33 @@ export function voiceRoom() {
       const distance = Math.hypot(pos.x - p.x, pos.y - p.y, pos.z - p.z);
       if (p.voice && distance < 9) near.set(p.peer, distance);
     }
+    if (!nearby && near.size) waitingSince = performance.now();
+    nearby = near.size;
     for (const l of links.values())
       if (
         !near.has(l.id) ||
         (l.pc.connectionState !== "connected" &&
-          performance.now() - l.created > 15000)
+          performance.now() - (l.disconnected || l.created) >
+            (l.disconnected ? 3000 : 15000))
       )
         drop(l);
     for (const { from, type, sdp, nonce } of messages) {
       if (!near.has(from)) continue;
       const l = links.get(from);
+      if (l?.nonce === nonce && l.pc.remoteDescription?.type === type) {
+        // A later copy may contain server-reflexive candidates missing at first.
+        for (const line of sdp.split(/\r?\n/)) {
+          if (
+            !line.startsWith("a=candidate:") ||
+            l.pc.remoteDescription.sdp.includes(line)
+          )
+            continue;
+          l.pc
+            .addIceCandidate({ candidate: line.slice(2), sdpMLineIndex: 0 })
+            .catch(() => {});
+        }
+        continue;
+      }
       if (type === "offer" && from < self && l?.nonce !== nonce) {
         if (l) drop(l);
         describe(connect(from, nonce, true), sdp);
@@ -273,14 +354,7 @@ export function voiceRoom() {
       return { voice: !!ctx, signal };
     },
     speaking(id) {
-      const l = links.get(id);
-      if (!l?.source || ctx?.state !== "running") return false;
-      l.meter.getByteTimeDomainData(l.bytes);
-      let energy = 0;
-      for (const n of l.bytes) energy += (n - 128) ** 2;
-      const now = performance.now();
-      if (energy / l.bytes.length > 1.5) l.lastSignal = now;
-      return now - l.lastSignal < 240;
+      return sample(links.get(id));
     },
   };
 }

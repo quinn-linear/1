@@ -688,6 +688,10 @@
     @media(max-width:760px){#listen{top:106px;font-size:11px}}
     #voice[aria-pressed=true]{background:#123f38;color:#92ffd7;border-color:#5fe5b0}
     @media(max-width:760px){#voice{top:68px;font-size:11px;padding:7px 10px}}
+    #voice.speaking {box-shadow:0 0 18px #4bffc490; background:#8fffd6; color:#0a2922}
+    #voiceInfo:not([hidden]) {position:fixed;right:3vw;top:131px;pointer-events:none;z-index:2;color:#e1e5f6;background:#0c1024eb;padding:6px 10px;border-radius:14px;font:12px system-ui}
+    #listen:not([hidden]) ~ #voiceInfo {display:none}
+    @media(max-width:760px){#voiceInfo:not([hidden]){top:104px;font-size:10px}}
   </style>
   <body>
     <header>
