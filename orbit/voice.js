@@ -58,6 +58,18 @@ export function voiceRoom() {
       l.checking = false;
     }
   }
+  // Keep the last completed setup step visible across automatic retries.
+  const progress = new Map();
+  function stalled() {
+    const steps = [...progress.values()];
+    if (steps.includes("network"))
+      return servers.length
+        ? "Relay connection failed"
+        : "Direct connection failed";
+    if (steps.includes("invalid")) return "Voice setup rejected";
+    if (steps.includes("answer")) return "Waiting for voice answer";
+    return "Waiting for voice invite";
+  }
   function refresh() {
     const now = performance.now();
     let incoming = false,
@@ -79,7 +91,7 @@ export function voiceRoom() {
           " linked · " +
           (incoming ? "Receiving voice" : packets ? "Quiet" : "No audio yet")
         : performance.now() - waitingSince > 10000
-          ? "Voice not connected"
+          ? stalled()
           : "Connecting voice…";
     const label =
       (track ? (talking ? "Mic picking up · " : "Mic quiet · ") : "") + state;
@@ -216,6 +228,10 @@ export function voiceRoom() {
     if (links.get(l.id) !== l) return;
     links.delete(l.id);
     outbox.delete(l.id);
+    // Only the original caller makes offers. The answering peer can request
+    // a fresh one, scoped to this call so a delayed restart can't kill a new link.
+    if (l.answering)
+      outbox.set(l.id, { to: l.id, type: "restart", sdp: "", nonce: l.nonce });
     l.pc.close();
     l.source?.disconnect();
     l.gain.disconnect();
@@ -227,6 +243,7 @@ export function voiceRoom() {
     status();
   }
   function reset() {
+    progress.clear();
     nearby = 0;
     waitingSince = 0;
     for (const l of links.values()) drop(l);
@@ -286,6 +303,7 @@ export function voiceRoom() {
     const l = {
       id,
       nonce,
+      answering,
       pc,
       tx,
       gain,
@@ -323,7 +341,10 @@ export function voiceRoom() {
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === "disconnected")
         l.disconnected = performance.now();
-      if (pc.connectionState === "connected") l.disconnected = 0;
+      if (pc.connectionState === "connected") {
+        l.disconnected = 0;
+        progress.delete(id);
+      }
       if (["failed", "closed"].includes(pc.connectionState)) drop(l);
     };
     return l;
@@ -333,6 +354,7 @@ export function voiceRoom() {
     try {
       if (offer) {
         await pc.setRemoteDescription({ type: "offer", sdp: offer });
+        if (links.get(id) !== l) return;
         // A remote offer creates its own transceiver. Reuse it for the return audio.
         l.tx = pc
           .getTransceivers()
@@ -358,6 +380,8 @@ export function voiceRoom() {
       // the newest message per pair, so a delayed poll still sees every address.
       const publish = () => {
         if (links.get(id) !== l || pc.connectionState === "connected") return;
+        if (offer) progress.set(id, "network");
+        else if (!progress.has(id)) progress.set(id, "answer");
         l.retryAt = performance.now() + 1800;
         outbox.set(id, {
           to: id,
@@ -369,6 +393,7 @@ export function voiceRoom() {
       pc.onicecandidate = publish;
       publish();
     } catch {
+      if (links.get(id) === l) progress.set(id, "invalid");
       drop(l);
     }
   }
@@ -381,6 +406,8 @@ export function voiceRoom() {
     }
     if (!nearby && near.size) waitingSince = performance.now();
     nearby = near.size;
+    for (const id of progress.keys()) if (!near.has(id)) progress.delete(id);
+    for (const id of outbox.keys()) if (!near.has(id)) outbox.delete(id);
     for (const l of links.values())
       if (
         !near.has(l.id) ||
@@ -392,6 +419,10 @@ export function voiceRoom() {
     for (const { from, type, sdp, nonce } of messages) {
       if (!near.has(from)) continue;
       const l = links.get(from);
+      if (type === "restart") {
+        if (self < from && l?.nonce === nonce) drop(l);
+        continue;
+      }
       if (l?.nonce === nonce && l.pc.remoteDescription?.type === type) {
         // A later copy may contain server-reflexive candidates missing at first.
         for (const line of sdp.split(/\r?\n/)) {
@@ -408,6 +439,7 @@ export function voiceRoom() {
       }
       if (type === "offer" && from < self && l?.nonce !== nonce) {
         if (l) drop(l);
+        outbox.delete(from);
         describe(connect(from, nonce, true), sdp);
       } else if (
         type === "answer" &&
@@ -415,7 +447,16 @@ export function voiceRoom() {
         l?.nonce === nonce &&
         l.pc.signalingState === "have-local-offer"
       )
-        l.pc.setRemoteDescription({ type, sdp }).catch(() => drop(l));
+        l.pc
+          .setRemoteDescription({ type, sdp })
+          .then(() => {
+            if (links.get(from) === l && l.pc.connectionState !== "connected")
+              progress.set(from, "network");
+          })
+          .catch(() => {
+            if (links.get(from) === l) progress.set(from, "invalid");
+            drop(l);
+          });
     }
     for (const [id, distance] of near) {
       let l = links.get(id);

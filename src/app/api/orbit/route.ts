@@ -73,7 +73,7 @@ export async function POST(request: Request) {
     signal &&
     (typeof signal.to !== "string" ||
       !/^[a-f0-9]{24}$/.test(signal.to) ||
-      !["offer", "answer"].includes(signal.type) ||
+      !["offer", "answer", "restart"].includes(signal.type) ||
       typeof signal.sdp !== "string" ||
       signal.sdp.length > 12000 ||
       typeof signal.nonce !== "string" ||
