@@ -67,6 +67,23 @@ export function observatory(scene, box, panel, walls) {
   function ring(parent, r, t, col) {
     return mesh(parent, new T.TorusGeometry(r, t, 8, 80), basic(col));
   }
+  const bands = [];
+  for (let [j, tilt] of [1.04, -1.12, 1.42].entries()) {
+    const g = new T.Group();
+    scene.add(g);
+    g.position.copy(orb.position);
+    g.rotation.set(0.025, tilt, 0, "ZXY");
+    let radius = 1.858 + j * 0.083;
+    const rail = ring(g, radius, 0.031, 0x737992);
+    const light = ring(g, radius + 0.013, 0.022, 0xe5ecff);
+    light.position.z = 0.014;
+    const glow = ring(g, radius, 0.072, 0xb8ceff);
+    glow.material.transparent = true;
+    glow.material.depthWrite = false;
+    glow.material.blending = T.AdditiveBlending;
+    glow.material.opacity = 0.17;
+    bands.push({ g, light, glow, tilt });
+  }
   for (let radius of [1.78, 2.02, 2.14]) {
     let r = ring(scene, radius, 0.025, 0xb2baff);
     r.rotation.x = Math.PI / 2;
@@ -262,7 +279,7 @@ export function observatory(scene, box, panel, walls) {
     Math.PI / 2,
     placard("Sync Engine", "#ffd19d", "WEB    /    CHANGE STREAM"),
   );
-  return function animate(t, count, cam) {
+  return function animate(t, count, cam, pulse = 0) {
     clock.value = t;
     morph.value = T.MathUtils.smoothstep(Math.sin(t * 0.68), -0.45, 0.48);
     orb.lookAt(cam);
@@ -282,7 +299,19 @@ export function observatory(scene, box, panel, walls) {
       pulses.setMatrixAt(j, cursor.matrix);
     }
     pulses.instanceMatrix.needsUpdate = true;
-    aura.material.opacity = 0.92 - morph.value * 0.77;
+    orb.scale.setScalar(1 + 0.055 * pulse);
+    aura.scale.setScalar(8.2 + 1.3 * pulse);
+    aura.material.opacity = 0.62 - morph.value * 0.46 + pulse * 0.34;
+    for (let [j, b] of bands.entries()) {
+      b.g.rotation.y = b.tilt + 0.13 * Math.sin(t * 0.22 + j);
+      b.g.rotation.z = [0.91, -0.52, 0.17][j] + 0.1 * Math.cos(t * 0.18 + j);
+      b.glow.material.opacity = 0.135 + 0.26 * pulse;
+      b.light.material.color.setRGB(
+        0.72 + 0.28 * pulse,
+        0.81 + 0.19 * pulse,
+        1,
+      );
+    }
     heat.material.opacity = 0.34 + count * 0.075 + 0.05 * Math.sin(t * 3);
     core.scale.setScalar(0.8 + count * 0.04 + 0.035 * Math.sin(t * 4));
     rotors.forEach((r, j) => {

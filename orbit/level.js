@@ -1,3 +1,4 @@
+import { lounge } from "./lounge.js";
 import { exhibit, interiors } from "./exhibits.js";
 import { workshop } from "./craft.js";
 import { library } from "./library.js";
@@ -122,6 +123,7 @@ export function level(scene, names) {
           box(a + j, 0.009, b + s * 2.75, 0.78, 0.015, 0.042, "#69718d");
         }
     }
+  lounge(scene, box, walls);
   const animate = observatory(scene, box, panel, walls);
   const gates = rooms.map(([a, b], i) => {
     let x = a * 14,
@@ -459,8 +461,8 @@ export function level(scene, names) {
   );
   halo.rotation.x = 1.44;
   scene.add(marker);
-  function update(t, target, done, pos) {
-    animate(t, done.size, pos);
+  function update(t, target, done, pos, pulse) {
+    animate(t, done.size, pos, pulse);
     warm(pos);
     detail(pos);
 

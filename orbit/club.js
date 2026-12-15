@@ -1,4 +1,5 @@
 export function club(button, progress) {
+  const kicks = [];
   let ctx,
     bus,
     filter,
@@ -57,6 +58,8 @@ export function club(button, progress) {
       0.04,
     );
     if (!breakdown && k % 4 === 0) {
+      kicks.push(t);
+      if (kicks.length > 8) kicks.shift();
       note(t, 169, 44, 0.32, 0.62);
       note(t, 57, 45, 0.39, 0.32);
       note(t, 5200, 1, 0.028, 0.09, "noise");
@@ -102,6 +105,22 @@ export function club(button, progress) {
     else await ctx.resume();
     button.textContent = ctx.state === "running" ? "♫ On" : "♫ Off";
   }
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  // Kick times use the same audio timeline as the drum envelopes, not the render clock.
+  toggle.pulse = () => {
+    if (!ctx || ctx.state !== "running" || reduced.matches) return 0;
+    const now = ctx.getOutputTimestamp?.().contextTime ?? ctx.currentTime;
+    let value = 0;
+    for (const stamp of kicks) {
+      const age = now - stamp;
+      if (age >= 0 && age < 0.46)
+        value = Math.max(
+          value,
+          (1 - Math.exp(-age * 90)) * Math.exp(-age * 8.2) * 1.35,
+        );
+    }
+    return Math.min(value, 1);
+  };
   button.onclick = toggle;
   return toggle;
 }

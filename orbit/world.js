@@ -235,7 +235,7 @@ export function arena(names) {
     c.restore();
   }
   let lastMap = -1;
-  function tick(t, dt, paused, target, done) {
+  function tick(t, dt, paused, target, done, pulse) {
     if (paused) {
       reset();
       elapsed = frames = 0;
@@ -295,7 +295,7 @@ export function arena(names) {
       lastMap = t;
     }
     visibility(cam);
-    update(t, target, done, pos);
+    update(t, target, done, pos, pulse);
     renderer.render(scene, cam);
     return near;
   }
@@ -318,7 +318,11 @@ export function arena(names) {
     reset();
     vertical = 0;
     grounded = true;
-    if (place === 8) {
+    if (place === 9) {
+      pos.set(0, 1.66, 1.72);
+      yaw = Math.PI;
+      pitch = 0.37;
+    } else if (place === 8) {
       pos.set(25.55, 1.66, -15.35);
       yaw = 2.49;
       pitch = -0.12;
@@ -345,9 +349,9 @@ export function arena(names) {
       yaw = -Math.PI / 2;
       pitch = 0.15;
     } else if (place === 0) {
-      pos.set(0, 1.66, 5.65);
-      yaw = 0;
-      pitch = 0.29;
+      pos.set(0, 1.66, -5.85);
+      yaw = Math.PI;
+      pitch = 0.155;
     } else {
       pos.set(14, 3.01, 12);
       if (place === 2) pos.set(-21.6, 1.66, 14);

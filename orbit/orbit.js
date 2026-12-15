@@ -74,6 +74,7 @@ function map() {
     "Follow a route on the floor plan or travel straight to a room.",
     [
       ["◉   Central orb", () => visit(0)],
+      ["✧   Orbit (26) canopy", () => visit(9)],
       ["◌   Observation deck", () => visit(1)],
       ["⇄   Sync Engine", () => visit(2)],
       ["▶   Cinema", () => visit(3)],
@@ -306,7 +307,7 @@ function frame(ms) {
   frozen = panel.open;
   let dt = last ? (ms - last) / 1000 : 0;
   last = ms;
-  near = world.tick(ms / 1000, dt, panel.open, target, done);
+  near = world.tick(ms / 1000, dt, panel.open, target, done, music.pulse());
   if (started) {
     if (done.has(target) && done.size < 8)
       target = world.gates.findIndex((_, i) => !done.has(i));
