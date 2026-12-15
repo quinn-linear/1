@@ -1,6 +1,7 @@
 import * as T from "three";
 import { placard } from "./displays.js";
-export const inCinema = (x, z) => x < -21 && z < -7;
+import { inCinema } from "./distance.js";
+export { inCinema };
 export function terrace(x, z) {
   if (!inCinema(x, z)) return 0;
   return (

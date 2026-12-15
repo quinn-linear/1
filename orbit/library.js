@@ -51,7 +51,7 @@ const books = [
     "Think of one decision you’d document before planning the next cycle.",
   ],
 ];
-export const inLibrary = (x, z) => x > 21 && z < -7;
+export { inLibrary } from "./distance.js";
 export function library(box, panel, craft) {
   wallOfNames(panel, box);
   box(28, -0.16, -14, 14, 0.32, 14, "#28242a");
