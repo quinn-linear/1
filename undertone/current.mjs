@@ -22,6 +22,10 @@ export function course(index) {
     y: 0,
     z: 0,
     speed: 14,
+    vx: 0,
+    vy: 0,
+    phase: 0,
+    wake: [],
     hits: 0,
     passed: 0,
     streak: 0,
@@ -36,8 +40,20 @@ export function course(index) {
     s.time += dt;
     s.flash = Math.max(0, s.flash - dt);
     const clamp = (a, max) => Math.min(max, Math.max(-max, a));
-    s.x = clamp(s.x + clamp(dx, 1) * dt * 16, 14);
-    s.y = clamp(s.y + clamp(dy, 1) * dt * 16, 11);
+    // A short ease in and quicker release keep the sight precise on touch.
+    for (const [axis, control, bound] of [
+      ["x", dx, 14],
+      ["y", dy, 11],
+    ]) {
+      const key = "v" + axis,
+        target = clamp(control, 1);
+      s[key] += (target - s[key]) * (target * s[key] > 0 ? 0.16 : 0.28);
+      s[axis] = clamp(s[axis] + s[key] * dt * 16, bound);
+    }
+    s.phase += dt * (2.7 + 0.054 * s.speed);
+    // Store samples at simulation frequency, independent of display frame rate.
+    s.wake.push({ x: s.x, y: s.y, phase: s.phase, bank: s.vx, lift: s.vy });
+    if (s.wake.length > 38) s.wake.shift();
     s.z += s.speed * dt;
     s.speed = Math.max(14, s.speed - dt * 1.65);
     const g = gates[s.passed];

@@ -4,7 +4,7 @@ export function voyage(audio, exit) {
   const $ = (id) => document.getElementById(id),
     dialog = $("voyage"),
     canvas = $("water"),
-    c = canvas.getContext("2d"),
+    c = canvas.getContext("2d", { alpha: false }),
     calm = matchMedia("(prefers-reduced-motion: reduce)");
   let w,
     h,
@@ -22,7 +22,9 @@ export function voyage(audio, exit) {
     dx = 0,
     dy = 0,
     request;
-  let redraw = true;
+  let redraw = true,
+    pixelBudget = 1150,
+    late = 0;
   const keys = new Set();
   function clear() {
     keys.clear();
@@ -33,7 +35,7 @@ export function voyage(audio, exit) {
     redraw = true;
     w = dialog.clientWidth;
     h = dialog.clientHeight;
-    const k = Math.min(1.5, devicePixelRatio, 1350 / Math.max(w, h));
+    const k = Math.min(1.5, devicePixelRatio, pixelBudget / Math.max(w, h));
     canvas.width = w * k;
     canvas.height = h * k;
     c.setTransform(k, 0, 0, k, 0, 0);
@@ -199,6 +201,13 @@ export function voyage(audio, exit) {
       return;
     }
     if (stage === "swim") {
+      // Reduce raster cost after repeated missed frames, never change physics.
+      late = dt > 0.025 ? late + 2 : Math.max(0, late - 1);
+      if (late >= 10 && pixelBudget > 860) {
+        pixelBudget = Math.max(860, pixelBudget - 145);
+        late = 0;
+        resize();
+      }
       remaining += dt;
       const count = s.hits;
       while (remaining >= 1 / 60 && !s.done) {

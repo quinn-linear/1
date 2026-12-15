@@ -1,3 +1,4 @@
+import { garden, wildlife } from "./living.js";
 import { random } from "./reef.mjs";
 import { specimen } from "./art.js";
 const tau = Math.PI * 2,
@@ -78,37 +79,143 @@ function glow(c, x, y, r, color) {
   c.fillStyle = g;
   c.fillRect(x - r, y - r, 2 * r, 2 * r);
 }
-function ray(c, project, t, tint) {
-  const flap = Math.sin(t * 4) * 0.52;
-  const nose = project(0, 0.1, 1.3),
-    tail = project(0, 0, -0.65);
+function wingPose(phase, bank, lift, sign) {
+  return [
+    sign * (1.82 - 0.12 * Math.cos(phase)),
+    0.51 * Math.sin(phase - 0.65) - sign * bank * 0.45 + lift * 0.12,
+    0.22 + 0.16 * Math.cos(phase),
+  ];
+}
+function wake(c, project, s, sign, tint) {
+  const boost = s.streak ? Math.max(0, s.flash / 0.65) : 0;
+  const points = [];
+  for (let j = 0; j < s.wake.length; j++) {
+    const p = s.wake[s.wake.length - 1 - j],
+      u = j / 38,
+      [x, y, z] = wingPose(p.phase, p.bank, p.lift, sign);
+    points.push(
+      project(
+        x + sign * u * 0.44 + (p.x - s.x) * 0.24,
+        y + (p.y - s.y) * 0.2 - u * 0.64,
+        z - u * (2.3 + s.speed * 0.027),
+      ),
+    );
+  }
+  if (points.length < 2) return;
+  c.save();
+  c.globalCompositeOperation = "lighter";
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  const [x, y] = points[0],
+    end = points.at(-1),
+    ramp = c.createLinearGradient(x, y, ...end);
+  ramp.addColorStop(0, "#eaffff");
+  ramp.addColorStop(0.28, boost > 0.3 ? "#ffd285" : tint);
+  ramp.addColorStop(0.66, "#755fff88");
+  ramp.addColorStop(1, "#429bff00");
+  for (const [width, alpha] of [
+    [17 + 15 * boost, 0.12],
+    [7 + 6 * boost, 0.32],
+    [2.2 + boost, 0.94],
+  ]) {
+    c.lineWidth = width;
+    c.globalAlpha = alpha;
+    path(c, points, ramp, true);
+  }
+  for (let j = 1; j < points.length; j++) {
+    const u = j / 38,
+      [px, py] = points[j];
+    c.globalAlpha = (1 - u) * 0.8;
+    c.fillStyle = j % 3 ? tint : "#ffffff";
+    const spread = (6 + boost * 18) * u;
+    const size = 1 + boost * 2 + Math.sin(j * 7) * 0.8;
+    c.beginPath();
+    c.arc(
+      px + Math.cos(s.phase * 4 - j * 5) * spread,
+      py + Math.sin(j * 7 + s.phase) * spread,
+      size,
+      0,
+      tau,
+    );
+    c.fill();
+  }
+  c.globalAlpha = 1;
+  glow(c, x, y, 16 + boost * 17, tint);
+  c.restore();
+}
+function ray(c, project, t, tint, state = null) {
+  const phase = state?.phase ?? t * 3.5,
+    bank = state?.vx ?? 0,
+    lift = state?.vy ?? 0;
+  const nose = project(0, 0.12 + lift * 0.2, 1.3),
+    tail = project(0, -0.02, -0.67);
+  c.save();
+  c.lineCap = "round";
   for (const sign of [-1, 1]) {
-    const tip = project(sign * 1.65, flap, 0.22),
-      shoulder = project(sign * 0.55, 0.04, 0.38),
-      back = project(sign * 0.52, 0.08, -0.4);
-    path(c, [nose, tip, shoulder], tint);
-    path(c, [tip, shoulder, back], "#19708a");
-    path(c, [shoulder, tail, back], "#0b314c");
-    path(c, [nose, shoulder, tail], sign === 1 ? "#548da9" : "#285b82");
-    c.lineWidth = 1.7;
-    path(c, [tip, back, tail], tint, true);
-    for (let j = 1; j <= 3; j++) {
-      const [x, y] = project(sign * (0.15 + j * 0.12), 0.07, 0.3 - j * 0.14);
-      c.fillStyle = "#f4ffff";
-      c.fillRect(x, y, 2.8, 2.8);
+    const tip = project(...wingPose(phase, bank, lift, sign)),
+      wave = 0.25 * Math.sin(phase + 0.27) - bank * sign * 0.22;
+    if (state) wake(c, project, state, sign, tint);
+    const root = project(0.57 * sign, 0.03, 0),
+      edge = project(1.19 * sign, wave, 0.17);
+    const skin = c.createLinearGradient(...root, ...tip);
+    skin.addColorStop(0, "#123c68");
+    skin.addColorStop(0.46, "#147893");
+    skin.addColorStop(0.86, tint);
+    skin.addColorStop(1, "#f4ffff");
+    c.fillStyle = skin;
+    c.beginPath();
+    c.moveTo(...nose);
+    c.bezierCurveTo(
+      ...project(0.62 * sign, 0.16, 1.15),
+      ...project(sign, wave, 0.42),
+      ...tip,
+    );
+    c.bezierCurveTo(...edge, ...project(0.39 * sign, -0.1, -0.65), ...tail);
+    c.closePath();
+    c.fill();
+    c.beginPath();
+    c.moveTo(...nose);
+    c.bezierCurveTo(
+      ...project(0.62 * sign, 0.16, 1.15),
+      ...project(sign, wave, 0.42),
+      ...tip,
+    );
+    c.strokeStyle = tint;
+    c.lineWidth = 2;
+    c.stroke();
+    for (let j = 0; j < 3; j++) {
+      c.globalAlpha = 0.4 - j * 0.1;
+      c.lineWidth = 1.2;
+      c.beginPath();
+      c.moveTo(...project(0.05 * sign, 0, -0.47 + j * 0.19));
+      c.quadraticCurveTo(...project(0.61 * sign, wave * 0.8, 0), ...tip);
+      c.stroke();
+    }
+    c.globalAlpha = 1;
+    for (let j = 0; j < 9; j++) {
+      const u = j / 10,
+        [x, y] = project(
+          sign * (0.17 + 0.83 * u),
+          wave * u + 0.06,
+          0.77 - 0.54 * u - 0.13 * (j % 2),
+        );
+      c.fillStyle = j % 2 ? tint : "#eaffff";
+      c.beginPath();
+      c.arc(x, y, 1.35 + (j % 3) * 0.41, 0, tau);
+      c.fill();
     }
   }
-  c.lineWidth = 2;
-  path(
-    c,
-    [
-      tail,
-      project(0.1 * Math.sin(t * 3), 0, -1.1),
-      project(0.23 * Math.sin(t * 3), -0.13, -1.6),
-    ],
-    tint,
-    true,
+  c.beginPath();
+  c.moveTo(...tail);
+  c.bezierCurveTo(
+    ...project(0.2 * Math.sin(phase), 0, -1),
+    ...project(0.18 * Math.cos(phase), -0.11, -1.44),
+    ...project(0.25 * Math.sin(phase - 1) - bank * 0.5, -0.1, -1.88),
   );
+  c.strokeStyle = tint;
+  c.lineWidth = 2;
+  c.stroke();
+  c.restore();
 }
 export function film(c, w, h, index, f) {
   const t = f * 7,
@@ -237,7 +344,19 @@ export function swim(c, w, h, s, index, calm) {
       path(c, [project(x, -18, z), v, project(x + 4, -18, z)], "#10425b");
       if (k % 2 === 0) glow(c, ...v, (focus * 1.3) / z, tint);
     }
+    garden(
+      c,
+      Math.floor((s.z + z + 0.1) / 10),
+      z,
+      project,
+      focus,
+      w,
+      h,
+      t,
+      index,
+    );
   }
+  wildlife(c, s, project, focus, w, h, t, tint, index);
   for (const [x, y, start] of dust) {
     const z = ((start + 700 - s.z) % 140) + 1,
       p = project(x, y, z);
@@ -307,7 +426,13 @@ export function swim(c, w, h, s, index, calm) {
       c.stroke();
     }
   }
-  ray(c, (x, y, z) => project(s.x + x, s.y + y - 1.6, 6 + z), t, tint);
+  ray(
+    c,
+    (x, y, z) => project(s.x + x, s.y + y - 1.6, 6 + z),
+    t,
+    tint,
+    calm ? null : s,
+  );
   if (s.flash > 0) {
     c.globalAlpha = Math.min(1, s.flash * 4);
     c.font = "bold 19px system-ui";
