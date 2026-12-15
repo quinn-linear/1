@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Orbit • Linear training grounds</title
+  ><style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #080a14;
+      color: #f5f5ff;
+      font:
+        15px/1.5 Inter,
+        system-ui,
+        sans-serif;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      touch-action: none;
+    }
+    header,
+    footer,
+    #call {
+      position: fixed;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      z-index: 1;
+    }
+    header,
+    footer {
+      left: 0;
+      right: 0;
+      padding: 22px 3vw;
+      background: linear-gradient(#050710e6, transparent);
+    }
+    footer {
+      bottom: 0;
+      background: linear-gradient(transparent, #050710e6);
+      justify-content: center;
+      color: #c2c6db;
+      font-size: 13px;
+    }
+    b {
+      font-weight: 550;
+    }
+    i {
+      width: 23px;
+      height: 23px;
+      border-radius: 50%;
+      background:
+        linear-gradient(45deg, transparent 48%, #eee 48%),
+        repeating-linear-gradient(45deg, #eee 0 3px, transparent 3px 5px);
+    }
+    small,
+    #score {
+      font: 11px/1.6 monospace;
+      text-transform: uppercase;
+      letter-spacing: 1.8px;
+      color: #b5c0ff;
+    }
+    #score {
+      margin-left: auto;
+    }
+    button,
+    input {
+      font: inherit;
+      color: inherit;
+      background: #1a1c28;
+      border: 1px solid #ffffff22;
+      padding: 10px 15px;
+      border-radius: 9px;
+      cursor: pointer;
+    }
+    button:hover,
+    button:focus-visible {
+      background: #333752;
+      outline: 1px solid #abb4ff;
+    }
+    button.primary {
+      background: #626be0;
+      color: white;
+    }
+    button:active {
+      transform: translateY(1px);
+    }
+    #call {
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: 14%;
+      white-space: nowrap;
+      box-shadow: 0 8px 45px #0009;
+      background: #111424eb;
+      border-color: #939dff80;
+    }
+    dialog {
+      background: linear-gradient(135deg, #191c2afc, #0d0f17fa);
+      color: inherit;
+      border: 1px solid #ffffff24;
+      border-radius: 20px;
+      padding: 30px;
+      width: min(450px, 92vw);
+      box-shadow: 0 24px 80px #0009;
+    }
+    dialog::backdrop {
+      background: #04051065;
+    }
+    dialog.intro {
+      margin-left: 6vw;
+      width: min(385px, 90vw);
+    }
+    h1 {
+      line-height: 1.06;
+      letter-spacing: -1.5px;
+      font-size: 32px;
+      margin: 15px 0;
+    }
+    .intro h1 {
+      font-size: 56px;
+    }
+    p {
+      color: #c0c4d6;
+    }
+    section {
+      display: grid;
+      gap: 8px;
+    }
+    section button {
+      text-align: left;
+    }
+    #hint {
+      color: #9cead9;
+      margin-top: 12px;
+      font-size: 14px;
+    }
+    #map {
+      position: fixed;
+      right: 3vw;
+      bottom: 9%;
+      background: #080b16bc;
+      border: 1px solid #ffffff22;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+    #touch {
+      display: none;
+    }
+    #goal {
+      position: fixed;
+      top: 90px;
+      left: 3vw;
+      max-width: 75vw;
+      text-shadow: 0 2px 5px black;
+    }
+    #goal strong {
+      display: block;
+      font-size: 21px;
+      font-weight: 500;
+    }
+    #goal span {
+      color: #bdc4df;
+      font-size: 13px;
+    }
+    #exit {
+      float: right;
+      padding: 3px 9px;
+    }
+    input {
+      width: 100%;
+      cursor: text;
+    }
+    @media (max-width: 760px), (pointer: coarse) {
+      footer,
+      header b {
+        display: none;
+      }
+      header {
+        gap: 6px;
+      }
+      header button {
+        font-size: 12px;
+        padding: 9px;
+      }
+      #score {
+        letter-spacing: 0;
+      }
+      #touch {
+        display: flex;
+        position: fixed;
+        bottom: 3%;
+        left: 3%;
+        gap: 5px;
+        touch-action: none;
+      }
+      #map {
+        width: 94px;
+        bottom: 4%;
+      }
+      #call {
+        bottom: 22%;
+      }
+      dialog.intro {
+        margin: auto;
+      }
+      #goal {
+        top: 70px;
+      }
+      #touch button {
+        padding: 10px;
+      }
+    }
+  </style>
+  <body>
+    <header>
+      <i></i><b>Linear　/　Orbit</b>
+      <div id="score"></div>
+      <button id="music">♫ Off</button><button id="route">Map · M</button>
+    </header>
+    <div id="goal"></div>
+    <canvas id="map" width="156" height="156"></canvas
+    ><button id="call"></button>
+    <footer>
+      W A S D　Move　 /　 Drag or ← →　Look　 /　 Shift　Boost　 /　
+      E　Interact　 /　 M　Map
+    </footer>
+    <div id="touch">
+      <button data-k="a">◀</button><button data-k="w">↑</button
+      ><button data-k="s">↓</button><button data-k="d">▶</button>
+    </div>
+    <dialog id="panel"></dialog>
+  </body>
+</html>
