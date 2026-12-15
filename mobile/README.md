@@ -1,0 +1,5 @@
+# Double Take for Android
+
+Install dependencies in the repository root with `npm ci`, then run `npm ci` in this directory. Use Node 24. Run `npm run android:init` once per checkout to generate the Android Studio project, then `npm run android:sync` after changes and `npm run android:open` to open it. `npm run build` produces the offline game only. The Android project is generated and ignored; preserve any native customizations separately before regenerating.
+
+Before a Play upload, confirm the provisional app ID, replace the default launcher artwork, verify on a physical device (including system bars, storage, back, audio and X intent handling), and sign a release bundle outside this repo. No signing keys belong here. The local build shares score text, not a localhost challenge URL. Progress is device-local, not synced with the website.
