@@ -639,35 +639,102 @@ textarea {
   background: #041828bf;
   color: white;
 }
+#focusHint {
+  display: none;
+}
 body.focused {
   padding: 0;
   max-width: none;
+  min-height: 100dvh;
   justify-content: center;
+  overflow: hidden;
+  background: radial-gradient(ellipse at center, #0a3544, #020f19 85%);
 }
-.focused :is(header, footer, .info, .mode, #date) {
+.focused :is(h1, footer, .info, .mode, #date) {
   display: none;
 }
-.focused main {
-  display: flex;
+.focused header {
+  display: contents;
+}
+.focused nav {
+  position: fixed;
+  z-index: 1;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--rail);
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
+}
+.focused nav button {
+  padding: 10px 8px;
+  font-size: 13px;
+  min-height: 40px;
+  width: min(132px, 94%);
+}
+.focused nav #restart {
+  position: static;
+}
+.focused #home {
+  order: -1;
+}
+.focused #expand {
+  position: static;
+  font: 500 13px system-ui;
+  width: min(132px, 94%);
+  height: auto;
+  background: #103040;
+  color: #bffff2;
+}
+.focused {
+  --board: min(100dvh, calc(100vw - 268px));
+  --rail: calc((100vw - var(--board)) / 2);
+}
+.focused main {
+  display: grid;
+  grid-template-columns: var(--rail) var(--board) var(--rail);
+  grid-template-rows: auto auto;
+  gap: 0;
   margin: 0;
+  align-items: center;
+}
+.focused #focusHint {
+  display: block;
+  grid-area: 1/1;
+  align-self: end;
+  color: var(--mint);
+  padding: 10px;
+  text-align: center;
+  font-size: 11px;
 }
 .focused .stats {
   display: flex;
-  justify-content: space-around;
+  grid-area: 2/1;
+  align-self: start;
   align-items: center;
-  width: min(98vw, 800px);
-  gap: 3px;
+  flex-direction: column;
+  gap: clamp(5px, 2vh, 20px);
+  text-align: center;
+}
+.focused .tank {
+  grid-area: 1/2/3/3;
+  width: 100%;
+  border-radius: 2%;
+  box-shadow: none;
 }
 .focused :is(strong, b) {
   font: 22px system-ui;
+  font-variant-numeric: tabular-nums;
 }
 .focused small {
   font-size: 10px;
 }
-.focused .tank {
-  width: min(100vw, calc(100svh - 70px));
+.focused #pearls {
+  gap: 5px;
+}
+.focused #pearls i {
+  width: 12px;
+  height: 12px;
 }
 @media (max-height: 720px) and (min-width: 1051px) {
   #guide {
@@ -740,22 +807,88 @@ body.focused {
     margin-bottom: 10px;
   }
 }
-@media (orientation: landscape) and (max-height: 600px) {
-  .focused main {
-    display: grid;
-    grid-template-columns: 1fr min(100svh, 75vw) 1fr;
-    gap: 0;
-  }
-  .focused .stats {
-    width: auto;
+@media (max-aspect-ratio: 6/5), (max-width: 620px) and (min-height: 500px) {
+  body.focused {
+    display: flex;
     flex-direction: column;
+    justify-content: center;
+    gap: 10px;
+  }
+  .focused header {
+    display: contents;
+  }
+  .focused nav {
+    position: static;
+    transform: none;
+    order: 2;
+    width: 100%;
+    flex-direction: row;
+    justify-content: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .focused nav button,
+  .focused #expand {
+    font-size: 12px;
+    padding: 7px 9px;
+    width: auto;
+    min-height: 38px;
+  }
+  .focused main {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
     align-items: center;
   }
+  .focused #focusHint,
+  .focused .stats {
+    align-self: center;
+    padding: 0;
+  }
+  .focused .stats {
+    width: min(100%, 680px);
+    flex-direction: row;
+    justify-content: space-around;
+    gap: 2px;
+  }
   .focused .tank {
-    width: 100%;
+    width: min(100vw, calc(100dvh - 178px));
+    border-radius: 0;
+  }
+  .focused :is(strong, b) {
+    font-size: clamp(16px, 5vw, 23px);
   }
   .focused #pearls {
+    height: 28px;
     gap: 4px;
+  }
+}
+@media (orientation: landscape) and (max-height: 510px) {
+  .focused {
+    --board: min(100dvh, calc(100vw - 216px));
+  }
+  .focused nav {
+    gap: 4px;
+  }
+  .focused nav button,
+  .focused #expand {
+    font-size: 12px;
+    min-height: 34px;
+    padding: 6px 4px;
+  }
+  .focused #focusHint {
+    font-size: 9px;
+    padding: 3px;
+  }
+  .focused .stats {
+    gap: 3px;
+  }
+  .focused :is(strong, b) {
+    font-size: 17px;
+  }
+  .focused #pearls {
+    height: 22px;
+    gap: 3px;
   }
 }
 @media (pointer: coarse) {

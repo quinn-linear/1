@@ -22,16 +22,65 @@ function resize() {
   paint(ctx, r, aim, r.t);
 }
 new ResizeObserver(resize).observe(sea);
-$("expand").onclick = () => {
-  const big = document.body.classList.toggle("focused");
-  $("expand").setAttribute("aria-pressed", big);
+// Keep one set of controls and handlers across both layouts.
+const nav = document.querySelector("header nav");
+const controls = ["home", "restart", "expand"].map((id) => {
+  const button = $(id),
+    slot = document.createComment(id);
+  button.before(slot);
+  return { button, slot };
+});
+let immersive = true;
+function layout(big) {
+  immersive = big;
+  document.body.classList.toggle("focused", big);
+  for (const { button, slot } of controls) {
+    if (big) nav.append(button);
+    else slot.after(button);
+  }
+  $("expand").setAttribute("aria-pressed", String(big));
   $("expand").setAttribute(
     "aria-label",
-    big ? "Restore layout" : "Expand reef",
+    big ? "Exit fullscreen" : "Enter fullscreen",
   );
-  $("expand").textContent = big ? "×" : "⛶";
+  $("expand").textContent = big ? "Exit fullscreen" : "⛶";
+  $("screenMode").textContent = big ? "Exit fullscreen" : "Enter fullscreen";
+}
+function enterScreen() {
+  // Only ask during a deliberate gesture. Embedded browsers can stay edge to edge.
+  if (!immersive || document.fullscreenElement || !document.fullscreenEnabled)
+    return;
+  document.documentElement
+    .requestFullscreen({ navigationUI: "hide" })
+    .catch(() => {});
+}
+function toggleScreen() {
+  layout(!immersive);
+  if (immersive) enterScreen();
+  else if (document.fullscreenElement)
+    document.exitFullscreen().catch(() => {});
+}
+$("expand").onclick = () => {
+  toggleScreen();
   sea.focus({ preventScroll: true });
 };
+$("screenMode").onclick = toggleScreen;
+document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement && immersive) layout(false);
+});
+document.addEventListener(
+  "click",
+  (e) => {
+    if (
+      e.target.closest(
+        "#begin,#silent,#skipOpening,#daily,#free,#expedition,#trials,#replay",
+      )
+    )
+      enterScreen();
+  },
+  true,
+);
+layout(true);
 let data = { counts: [0, 0, 0], best: {}, runs: 0, muted: false };
 try {
   const saved = JSON.parse(localStorage.getItem("undertone-v1"));
@@ -227,6 +276,11 @@ function start() {
         fmt(habitats[level].goal) +
         (level ? " · " + names[2 + level] + ": " + notes[2 + level] : "")
       : "";
+  $("focusHint").textContent = daily
+    ? "Daily · First drop uses your attempt"
+    : mode === "expedition"
+      ? habitats[level].name + " · " + fmt(habitats[level].goal) + " pts"
+      : "Free play · Five drops";
   $("restart").hidden = daily;
   $("best").textContent = fmt(data.best[key] || 0);
   hud();
@@ -284,7 +338,6 @@ function refreshMenu() {
     " reefs cleared · Discover new life";
 }
 function home(message = "") {
-  if (document.body.classList.contains("focused")) $("expand").click();
   active = false;
   touchId = null;
   audio.reset();
