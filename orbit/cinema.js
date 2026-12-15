@@ -95,6 +95,8 @@ export function cinema(box, panel, walls, craft) {
 const films = [
   ["Intro to Linear", "9Q5BoiIFBiY"],
   ["Karri’s keynote", "OrNyBV2QYpE"],
+  ["Tuomas · Workbench demo", "jz7MzmzaiFQ"],
+  ["Maciek · Review Agent demo", "diph20FFHxo"],
 ];
 export function programme(show, panel, music, world, leave) {
   function play([name, id], file) {

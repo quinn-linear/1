@@ -678,6 +678,10 @@
     dialog.films section button:focus-visible {
       outline: 2px solid #c1b7fa;
     }
+    #pilot {display:block;width:100%;margin-top:8px;padding:12px;background:#0b0d19;color:white;border:1px solid #8985cf;border-radius:10px;font:inherit;box-sizing:border-box}
+    #crew:not(:empty){position:fixed;right:3vw;bottom:calc(9% + 166px);z-index:2;background:#0c1024eb;border:1px solid #ffffff30;color:white;border-radius:30px;font:12px system-ui;padding:8px 13px;pointer-events:none;max-width:48vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #crew:not(:empty)::before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--suit,#ccc);margin-right:8px}
+    @media(max-width:760px){#crew:not(:empty){bottom:calc(4% + 104px);font-size:10px}}
   </style>
   <body>
     <header>

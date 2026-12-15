@@ -1,3 +1,4 @@
+import { crew } from "./crew.js";
 import { sightlines } from "./sightlines.js";
 import { terrace } from "./cinema.js";
 import { height } from "./observatory.js";
@@ -224,6 +225,7 @@ export function arena(names) {
       );
       c.fill();
     });
+    players.draw(c);
     c.translate(pos.x, pos.z);
     c.rotate(yaw);
     c.fillStyle = "#79eaff";
@@ -294,6 +296,7 @@ export function arena(names) {
       drawMap(target, done);
       lastMap = t;
     }
+    players.frame(dt, pos);
     visibility(cam);
     update(t, target, done, pos, pulse);
     renderer.render(scene, cam);
@@ -408,5 +411,22 @@ export function arena(names) {
       .userData.volume;
   }
   vista(0);
-  return { tick, face, gates, pos, travel, vista, project, volume };
+  const players = crew(scene, () => ({
+    x: pos.x,
+    y: pos.y,
+    z: pos.z,
+    yaw: yaw % (2 * Math.PI),
+    air: !grounded,
+  }));
+  return {
+    crew: players,
+    tick,
+    face,
+    gates,
+    pos,
+    travel,
+    vista,
+    project,
+    volume,
+  };
 }

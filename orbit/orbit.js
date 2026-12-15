@@ -73,6 +73,17 @@ function map() {
     "Workspace directory",
     "Follow a route on the floor plan or travel straight to a room.",
     [
+      ...(world.crew.online
+        ? [
+            [
+              "Leave multiplayer · Continue solo",
+              () => {
+                world.crew.stop();
+                leave();
+              },
+            ],
+          ]
+        : []),
       ["◉   Central orb", () => visit(0)],
       ["✧   Orbit (26) canopy", () => visit(9)],
       ["✦   Angel detail", () => visit(10)],
@@ -281,6 +292,55 @@ addEventListener("keydown", (e) => {
     interact();
   }
 });
+const hosted = /^https?:$/.test(location.protocol);
+function lobby() {
+  show(
+    "Orbit / Shared lounge",
+    "Join the room",
+    `Up to 8 players on this deployment. Others see your name and movements. Missions stay personal.<br><br><label>Display name<input id="pilot" maxlength="20" placeholder="Guest" autocomplete="off"></label>`,
+    [
+      [
+        "Join room　↗",
+        async () => {
+          const input = $("pilot"),
+            button = panel.querySelector("section button");
+          const name = input.value.trim() || input.placeholder;
+          button.disabled = true;
+          $("hint").textContent = "Connecting…";
+          const error = await world.crew.join(name, (slot) => {
+            world.vista(0);
+            world.pos.x = [0, -1.6, 1.6, -3, 3, -1.6, 1.6, 0][slot - 1];
+            world.pos.z = [-6.8, -4.7, -4.7, -5.4, -5.4, -7.3, -7.3, -4.3][
+              slot - 1
+            ];
+          });
+          if (!input.isConnected) return;
+          if (error) {
+            button.disabled = false;
+            $("hint").textContent = error;
+            return;
+          }
+          started = true;
+          leave();
+        },
+        true,
+      ],
+      [
+        "Play solo",
+        () => {
+          world.crew.stop();
+          start(false);
+        },
+      ],
+    ],
+    false,
+  );
+  $("pilot").placeholder = "Guest " + Math.floor(100 + Math.random() * 900);
+  $("pilot").focus();
+  $("pilot").onkeydown = (e) => {
+    if (e.key === "Enter") panel.querySelector("section button").click();
+  };
+}
 function start(sound) {
   started = true;
   if (sound) music();
@@ -289,10 +349,17 @@ function start(sound) {
 show(
   "Linear  /  Training grounds",
   "Orbit",
-  "Explore Aurora’s workspace. Walk through the board, visit Workbench and complete eight missions.<br><br>Move with WASD or the left stick. Mouse look stays centered. Esc frees the cursor; click to resume. Click or press E to interact. Swipe on touch screens. Space or ↑ jumps. Use Map for the space window and Sync Engine.<br><br>Offline practice · No workspace changes",
+  "Explore Aurora’s workspace. Walk through the board, visit Workbench and complete eight missions.<br><br>Move with WASD or the left stick. Mouse look stays centered. Esc frees the cursor; click to resume. Click or press E to interact. Swipe on touch screens. Space or ↑ jumps. Use Map for the space window and Sync Engine.<br><br>" +
+    (hosted ? "Shared lounge or solo practice" : "Offline practice") +
+    " · No workspace changes",
   [
-    ["Enter with music　↗", () => start(true), true],
-    ["Enter quietly", () => start(false)],
+    ...(hosted ? [["Multiplayer · 8 seats", lobby, true]] : []),
+    [
+      hosted ? "Solo with music" : "Enter with music　↗",
+      () => start(true),
+      !hosted,
+    ],
+    [hosted ? "Play solo" : "Enter quietly", () => start(false)],
   ],
   false,
 );

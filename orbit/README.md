@@ -11,3 +11,9 @@ Cinema: extract the package and run python3 launch.py (Windows: py launch.py) fr
 Library: Map → Library, then E to browse or aim at a book cover and press E to open it. Reading notes work offline. Original posts require internet.
 
 The repository production build generates public/orbit.html from the same standalone source. Use /orbit.html on a Vercel preview; access follows the existing deployment protection settings.
+
+## Multiplayer on Vercel
+
+Connect Upstash Redis to the project for Preview and/or Production and redeploy. The server reads KV_REST_API_URL and KV_REST_API_TOKEN (or UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN). Never put these in the client. Use the same deployment link, open /orbit.html, choose Multiplayer and enter a display name. Anyone with access to that deployment can join. Map → Leave multiplayer keeps your local progress. Standalone files remain solo.
+
+Each active tab sends its display name and pose to /api/orbit about six times a second. Each request runs one atomic Redis script. Eight tabs can generate about 50 requests per second; check provider usage before long sessions. Slots expire after 15 seconds without updates. No shared mission progress or voice chat.
