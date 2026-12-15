@@ -30,7 +30,29 @@ export function course(index) {
       passed: false,
     };
   });
+  // Each cavern narrows around a pair of rings. Test the moving aperture
+  // continuously, charging at most one scrape per passage.
+  const caves = (
+    index === 0 ? [] : index === 1 ? [3] : index === 2 ? [2, 7] : [2, 5, 10]
+  ).map((i) => ({
+    a: gates[i],
+    b: gates[i + 1],
+    radius: 7.3 - index * 0.85,
+    scraped: false,
+  }));
   const s = {
+    caves,
+    scrapes: 0,
+    slowReason: "Urchin",
+    drift: 0,
+    tide:
+      index >= 2
+        ? {
+            start: gates[3].z + 8,
+            end: gates[4].z + 18,
+            force: index === 2 ? 3.4 : -3.7,
+          }
+        : null,
     gates,
     required: 6 + index,
     hazards,
@@ -74,17 +96,35 @@ export function course(index) {
       s[key] += (target - s[key]) * (target * s[key] > 0 ? 0.16 : 0.28);
       s[axis] = clamp(s[axis] + s[key] * dt * 16, bound);
     }
+    // A tidal cross-current between the early and late passages.
+    s.drift =
+      s.tide && s.z > s.tide.start && s.z < s.tide.end ? s.tide.force : 0;
+    s.x = clamp(s.x + s.drift * dt, 14);
     s.phase += dt * (2.7 + 0.054 * s.speed);
     // Store samples at simulation frequency, independent of display frame rate.
     s.wake.push({ x: s.x, y: s.y, phase: s.phase, bank: s.vx, lift: s.vy });
     if (s.wake.length > 38) s.wake.shift();
     s.z += s.speed * dt;
     s.speed = Math.max(14, s.speed - dt * 1.65);
+    for (const cave of caves) {
+      if (cave.scraped || s.z < cave.a.z || s.z > cave.b.z) continue;
+      const section = caveAt(cave, s.z);
+      if (Math.hypot(s.x - section.x, s.y - section.y) > section.radius) {
+        cave.scraped = true;
+        s.scrapes++;
+        s.speed = Math.max(14, s.speed - 15);
+        s.flash = 0;
+        s.slow = 0.75;
+        s.slowReason = "Coral";
+        s.streak = 0;
+      }
+    }
     for (const hazard of hazards) {
       if (hazard.passed || s.z < hazard.z) continue;
       hazard.passed = true;
       if (Math.hypot(s.x - hazard.x, s.y - hazard.y) <= hazard.radius) {
         s.speed = Math.max(14, s.speed - 12);
+        s.slowReason = "Urchin";
         s.slow = 0.6;
         s.flash = 0;
       }
@@ -109,6 +149,14 @@ export function course(index) {
     }
   }
   return s;
+}
+export function caveAt({ a, b, radius }, z) {
+  const p = Math.max(0, Math.min(1, (z - a.z) / (b.z - a.z)));
+  return {
+    x: a.x + (b.x - a.x) * p,
+    y: a.y + (b.y - a.y) * p,
+    radius: radius + 1.6 * Math.sin(p * Math.PI),
+  };
 }
 export function medal(s) {
   return !s.won

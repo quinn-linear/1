@@ -110,6 +110,24 @@ canvas {
   touch-action: none;
   cursor: crosshair;
 }
+#echo:not(:empty) {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  border-radius: 20px;
+  background: #021c30dd;
+  color: #ffe1a3;
+  white-space: nowrap;
+  pointer-events: none;
+  font: 600 13px system-ui;
+}
+@media (pointer: coarse), (max-width: 1050px), (max-aspect-ratio: 6/5) {
+  .focused #echo:not(:empty) {
+    bottom: calc(var(--bottom) + 43px);
+  }
+}
 #reward {
   position: absolute;
   top: 9%;

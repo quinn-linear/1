@@ -221,6 +221,17 @@ function hud() {
     shownScore = r.score;
     $("points").textContent = fmt(r.score);
   }
+  const signal = r.echo
+    ? "Echo · 1.5× reach · " +
+      ((Math.min(duration, r.echoUntil) - r.t) / 60).toFixed(1) +
+      "s"
+    : r.waves.some((w) => w.type === -2)
+      ? "Sonar · Free pulse"
+      : r.dolphin
+        ? "Tap a dolphin for free sonar"
+        : "";
+  const echo = $("echo");
+  if (echo.textContent !== signal) echo.textContent = signal;
   $("bar").style.transform = "scaleX(" + left / duration + ")";
 }
 function hint() {
@@ -252,7 +263,7 @@ function hint() {
   ][stage];
   $("tip").textContent = [
     "Aim at a cluster. Hold and slide on touch, then release. Each glow starts another ripple.",
-    "Dotted halos mean twice the points and a longer ripple.",
+    "Tap a dolphin for free sonar. Drop on gold to use Echo.",
     "Gold stars reach farthest. Every fourth link releases a wider gold surge.",
     "Dim creatures wake after four seconds. Try a fresh patch.",
     "Wait for a bright halo, then make it count.",
@@ -572,7 +583,11 @@ function finish() {
   card($("print").getContext("2d"), r);
   const details =
     r.hits.length + " blooms · " + r.depth + " links · " + data.runs + " dives";
-  $("details").textContent = details + (r.bonus ? " · +1 drop earned" : "");
+  $("details").textContent =
+    details +
+    (r.bonus ? " · +1 drop earned" : "") +
+    (r.sonarCount ? " · Sonar ×" + r.sonarCount : "") +
+    (r.echoCount ? " · Echo ×" + r.echoCount : "");
   const pattern = r.drops
     .map(
       (d) =>
@@ -651,10 +666,16 @@ async function fire() {
       );
     aim = spot;
   }
+  const d = r.dolphinAt(aim.x, aim.y);
+  if (d && r.sonar(d)) {
+    audio.sonar(Math.max(0, Math.min(1, d.x / 600)));
+    return;
+  }
   if (!r.drop(aim.x, aim.y)) return;
   if (!active) last = performance.now();
   active = true;
   audio.drop();
+  if (r.drops.at(-1).boosted) audio.bloom(7, aim.x / 600);
   hint();
 }
 function point(e) {
@@ -694,6 +715,11 @@ sea.onpointerup = (e) => {
 sea.onpointerdown = (e) => {
   if (e.isPrimary && e.button === 0) {
     point(e);
+    if (e.pointerType === "touch" && r.dolphinAt(aim.x, aim.y)) {
+      touchId = null;
+      fire();
+      return;
+    }
     if (e.pointerType === "touch") {
       touchId = e.pointerId;
       sea.setPointerCapture(touchId);

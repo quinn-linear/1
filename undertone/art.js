@@ -1,5 +1,5 @@
-import { seabed, tide } from "./lagoon.js";
-import { random, radius } from "./reef.mjs";
+import { seabed, tide, drawDolphin } from "./lagoon.js";
+import { random } from "./reef.mjs";
 export const colors = [
   "#58fce1",
   "#bd9aff",
@@ -209,7 +209,7 @@ export function paint(c, r, aim, frame) {
     aspect = viewAspect;
     seabed(b, habitat, sx, sy);
   }
-  if (!reduced.matches) tide(c, r, performance.now() / 1000, sx, sy);
+  if (!reduced.matches) tide(c, performance.now() / 1000);
   else frame = 0;
   if (r.level) {
     c.fillStyle = ["", "#28620e42", "#61205342", "#8c234944", "#0a004683"][
@@ -230,7 +230,8 @@ export function paint(c, r, aim, frame) {
     c.translate(x, y);
     c.scale(r.ringScale, 1 / r.ringScale);
   }
-  const targeting = aim && r.canDrop;
+  const targeting = aim && r.canDrop && !r.dolphinAt(aim.x, aim.y),
+    radius = r.dropReach;
   if (targeting) {
     c.lineWidth = 1;
     c.beginPath();
@@ -269,7 +270,12 @@ export function paint(c, r, aim, frame) {
   for (const w of r.waves) {
     const u = (r.t - w.start) / 26,
       surge = w.depth > 1 && (w.depth - 1) % 4 === 0;
-    const col = surge ? "#ffcf78" : colors[w.type] || "#ddffff";
+    const col =
+      w.type === -2
+        ? "#64eaff"
+        : w.type === -3 || surge
+          ? "#ffcf78"
+          : colors[w.type] || "#ddffff";
     const reach = w.reach * Math.min(1, u * 1.3);
     ringSpace(w.x, w.y);
     c.globalAlpha = 1 - u;
@@ -278,6 +284,12 @@ export function paint(c, r, aim, frame) {
     c.globalAlpha = (1 - u) * 0.5;
     c.lineWidth = 1;
     circle(c, 0, 0, reach * 0.78, null, col);
+    if (w.type === -2) {
+      c.globalAlpha = 1 - u;
+      c.lineWidth = 3;
+      for (const ratio of [0.27, 0.48, 0.64, 0.93])
+        circle(c, 0, 0, reach * ratio, null, col);
+    }
     if (surge) {
       c.beginPath();
       for (const [x, y] of rays) {
@@ -333,7 +345,14 @@ export function paint(c, r, aim, frame) {
   if (targeting) {
     c.lineWidth = 1.5;
     ringSpace(aim.x, aim.y);
-    circle(c, 0, 0, radius, "#dcfffa0a", "#c2fff5ad");
+    circle(
+      c,
+      0,
+      0,
+      radius,
+      r.echo ? "#ffd47b14" : "#dcfffa0a",
+      r.echo ? "#ffd47b" : "#c2fff5ad",
+    );
     c.restore();
     c.save();
     c.translate(aim.x, aim.y);
@@ -341,6 +360,7 @@ export function paint(c, r, aim, frame) {
     circle(c, 0, 0, 5, "white", "#0f4149");
     c.restore();
   }
+  drawDolphin(c, r, reduced.matches);
 }
 export function card(c, r) {
   c.clearRect(0, 0, 640, 240);
