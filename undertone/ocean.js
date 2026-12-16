@@ -493,11 +493,23 @@ export function film(c, w, h, index, f) {
     col,
   );
 }
+function camera(w, h) {
+  return { cx: w / 2, cy: h * 0.47, focus: Math.min(w, h) * 0.94 };
+}
+
+// Unproject once per mouse move so the tracking camera doesn't cause drift.
+export function swimTarget(s, rect, x, y) {
+  const { cx, cy, focus } = camera(rect.width, rect.height);
+  const depth = (s.gates[s.passed]?.z ?? s.length) - s.z + 6;
+  return {
+    x: s.x + (x - rect.left - cx) * depth / focus,
+    y: s.y + (cy - (y - rect.top)) * depth / focus,
+  };
+}
+
 export function swim(c, w, h, s, index, calm) {
   const tint = palettes[index],
-    cx = w / 2,
-    cy = h * 0.47,
-    focus = Math.min(w, h) * 0.94,
+    { cx, cy, focus } = camera(w, h),
     t = calm ? 0 : s.time;
   sky(c, w, h, tint);
   glow(c, cx, cy, focus * 0.43, tint);

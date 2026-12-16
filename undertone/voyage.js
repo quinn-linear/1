@@ -1,5 +1,5 @@
 import { course, medal, routes } from "./current.mjs";
-import { film, swim, stories, opening, prologue } from "./ocean.js";
+import { film, swim, swimTarget, stories, opening, prologue } from "./ocean.js";
 export function voyage(audio, exit) {
   const $ = (id) => document.getElementById(id),
     dialog = $("voyage"),
@@ -19,6 +19,7 @@ export function voyage(audio, exit) {
     remaining,
     id,
     origin,
+    mouseTarget,
     dx = 0,
     dy = 0,
     request;
@@ -28,6 +29,7 @@ export function voyage(audio, exit) {
   const keys = new Set();
   function clear() {
     keys.clear();
+    mouseTarget = null;
     id = null;
     dx = dy = 0;
   }
@@ -102,7 +104,7 @@ export function voyage(audio, exit) {
     set(
       "ready",
       routes[index],
-      "Drag or use arrows. Aim the white sight through rings. Follow gold arrows. Catch " +
+      "Move your mouse to aim, use arrows or drag on touch. Aim the white sight through rings. Follow gold arrows. Catch " +
         s.required +
         " rings and reach the reef before time runs out." +
         (s.hazards.length ? " Dodge red urchins or lose speed." : ""),
@@ -155,13 +157,23 @@ export function voyage(audio, exit) {
     else if (stage === "lost") ready();
     else if (stage === "ready" || stage === "paused") set("swim", "", "", "");
   };
+  function aim(e) {
+    if (stage !== "swim" || id != null || keys.size) return;
+    mouseTarget = swimTarget(s, canvas.getBoundingClientRect(), e.clientX, e.clientY);
+  }
+  canvas.onpointerleave = (e) => {
+    if (e.pointerType === "mouse") mouseTarget = null;
+  };
   canvas.onpointerdown = (e) => {
     if (stage !== "swim" || !e.isPrimary) return;
+    if (e.pointerType === "mouse") return aim(e);
+    mouseTarget = null;
     id = e.pointerId;
     origin = [e.clientX, e.clientY];
     canvas.setPointerCapture(id);
   };
   canvas.onpointermove = (e) => {
+    if (e.pointerType === "mouse") return aim(e);
     if (id !== e.pointerId) return;
     dx = (e.clientX - origin[0]) / 48;
     dy = (origin[1] - e.clientY) / 48;
@@ -181,6 +193,7 @@ export function voyage(audio, exit) {
   dialog.onkeydown = (e) => {
     if (stage !== "swim") return;
     if (e.key.startsWith("Arrow")) {
+      mouseTarget = null;
       keys.add(e.key);
       e.preventDefault();
     }
@@ -238,7 +251,10 @@ export function voyage(audio, exit) {
       remaining += Math.min(0.2, dt);
       const count = s.hits;
       while (remaining >= 1 / 60 && !s.done) {
-        s.step(
+        if (mouseTarget) {
+          // Ease off over the last three units; step caps diagonal speed.
+          s.step((mouseTarget.x - s.x) / 3, (mouseTarget.y - s.y) / 3);
+        } else s.step(
           dx + Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft")),
           dy + Number(keys.has("ArrowUp")) - Number(keys.has("ArrowDown")),
         );
