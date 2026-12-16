@@ -42,6 +42,11 @@ export function course(index) {
     y: 0,
     z: 0,
     speed: 14,
+    travel: 14,
+    yaw: 0,
+    pitch: 0,
+    roll: 0,
+    thrust: 0,
     vx: 0,
     vy: 0,
     phase: 0,
@@ -54,10 +59,22 @@ export function course(index) {
     won: false,
     step,
   };
-  function step(dx, dy) {
+  function step(dx, dy, throttle = 0, bank = 0) {
     if (s.done) return;
     const dt = 1 / 60;
     s.time += dt;
+    // Cruise with the current; S brakes through zero into reverse.
+    s.thrust += (throttle - s.thrust) * 0.13;
+    s.roll += bank * dt * 2.6;
+    const forward = s.thrust < 0
+      ? s.speed + (s.speed + 14) * s.thrust
+      : s.speed + (44 - s.speed) * s.thrust * 0.36;
+    const right = dx * Math.cos(s.roll) + dy * Math.sin(s.roll);
+    const up = dy * Math.cos(s.roll) - dx * Math.sin(s.roll);
+    const horizontal = forward * Math.cos(s.pitch) - 16 * up * Math.sin(s.pitch);
+    s.travel = horizontal * Math.cos(s.yaw) - 16 * right * Math.sin(s.yaw);
+    dx = right * Math.cos(s.yaw) + horizontal * Math.sin(s.yaw) / 16;
+    dy = up * Math.cos(s.pitch) + forward * Math.sin(s.pitch) / 16;
     const norm = Math.max(1, Math.hypot(dx, dy));
     dx /= norm;
     dy /= norm;
@@ -78,7 +95,7 @@ export function course(index) {
     // Store samples at simulation frequency, independent of display frame rate.
     s.wake.push({ x: s.x, y: s.y, phase: s.phase, bank: s.vx, lift: s.vy });
     if (s.wake.length > 38) s.wake.shift();
-    s.z += s.speed * dt;
+    s.z = Math.max(0, s.z + s.travel * dt);
     s.speed = Math.max(14, s.speed - dt * 1.65);
     for (const hazard of hazards) {
       if (hazard.passed || s.z < hazard.z) continue;
