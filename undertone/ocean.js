@@ -660,9 +660,31 @@ export function swim(c, w, h, s, index, calm) {
       c.stroke();
     }
   }
+  const cr = Math.cos(s.roll), sr = Math.sin(s.roll);
+  const cp = Math.cos(s.pitch), sp = Math.sin(s.pitch);
+  const cyaw = Math.cos(s.yaw), syaw = Math.sin(s.yaw);
+  // Keep the horizon steady. The small turquoise chevron shows the nose direction.
+  if (s.pitch || s.yaw || s.roll) {
+    c.save();
+    c.translate(cx + focus * 0.38 * syaw * cp, cy - focus * 0.38 * sp);
+    c.rotate(s.roll);
+    c.strokeStyle = "#8bffef";
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(-13, 4);
+    c.lineTo(0, -3);
+    c.lineTo(13, 4);
+    c.stroke();
+    c.restore();
+  }
   ray(
     c,
-    (x, y, z) => project(s.x + x, s.y + y - 1.6, 6 + z),
+    (x, y, z) => {
+      const right = x * cr + y * sr, up = y * cr - x * sr;
+      const forward = z * cp - up * sp;
+      return project(s.x + right * cyaw + forward * syaw,
+        s.y + up * cp + z * sp - 1.6, 6 + forward * cyaw - right * syaw);
+    },
     t,
     tint,
     calm ? null : s,

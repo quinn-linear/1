@@ -20,6 +20,7 @@ export function voyage(audio, exit) {
     id,
     origin,
     mouseTarget,
+    captured = false,
     dx = 0,
     dy = 0,
     request;
@@ -44,6 +45,7 @@ export function voyage(audio, exit) {
   }
   function close() {
     stage = "closed";
+    releaseMouse();
     clear();
     cancelAnimationFrame(request);
     dialog.close();
@@ -62,6 +64,7 @@ export function voyage(audio, exit) {
     clear();
     redraw = true;
     stage = name;
+    if (name !== "swim") releaseMouse();
     age = 0;
     last = performance.now();
     $("storyTitle").textContent = title;
@@ -104,7 +107,9 @@ export function voyage(audio, exit) {
     set(
       "ready",
       routes[index],
-      "Move your mouse to aim, use arrows or drag on touch. Aim the white sight through rings. Follow gold arrows. Catch " +
+      (matchMedia("(any-pointer: fine)").matches
+        ? "Mouse locks on swim · Move to steer · W/S thrust/reverse · A/D strafe · R/F rise/dive · Q/E roll · X level · Esc pause. "
+        : "Drag or use arrows to steer. ") + "Catch " +
         s.required +
         " rings and reach the reef before time runs out." +
         (s.hazards.length ? " Dodge red urchins or lose speed." : ""),
@@ -141,7 +146,36 @@ export function voyage(audio, exit) {
     s.assisted = true;
     complete();
   };
-  $("action").onclick = () => {
+  function releaseMouse() {
+    captured = false;
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+  }
+  function captureMouse() {
+    if (!canvas.requestPointerLock || document.pointerLockElement === canvas) return;
+    // A blocked request leaves the original point-to-steer controls available.
+    try {
+      canvas.requestPointerLock()?.catch(() => {});
+    } catch { /* Embedded browsers may disallow capture. */ }
+  }
+  document.addEventListener("pointerlockchange", () => {
+    if (document.pointerLockElement === canvas) {
+      if (stage !== "swim") return releaseMouse();
+      captured = true;
+      mouseTarget = null;
+    } else if (captured) {
+      captured = false;
+      pause();
+    }
+  });
+  document.addEventListener("mousemove", (e) => {
+    if (!captured || stage !== "swim") return;
+    const x = e.movementX * 0.0018, y = -e.movementY * 0.0018;
+    // Turn in the ray's banked frame, within the forward-facing course.
+    const cos = Math.cos(s.roll), sin = Math.sin(s.roll);
+    s.yaw = Math.max(-0.72, Math.min(0.72, s.yaw + x * cos + y * sin));
+    s.pitch = Math.max(-0.58, Math.min(0.58, s.pitch + y * cos - x * sin));
+  });
+  $("action").onclick = (event) => {
     audio.unlock();
     if (
       stage === "story" &&
@@ -155,10 +189,14 @@ export function voyage(audio, exit) {
     }
     if (stage === "story" || stage === "won") complete();
     else if (stage === "lost") ready();
-    else if (stage === "ready" || stage === "paused") set("swim", "", "", "");
+    else if (stage === "ready" || stage === "paused") {
+      set("swim", "", "", "");
+      if (event.pointerType === "mouse" || (!event.pointerType && matchMedia("(pointer: fine)").matches)) captureMouse();
+    }
   };
   function aim(e) {
-    if (stage !== "swim" || id != null || keys.size) return;
+    if (captured || stage !== "swim" || id != null || keys.size) return;
+    s.yaw = s.pitch = s.roll = 0;
     mouseTarget = swimTarget(s, canvas.getBoundingClientRect(), e.clientX, e.clientY);
   }
   canvas.onpointerleave = (e) => {
@@ -190,19 +228,27 @@ export function voyage(audio, exit) {
       (e) => {
         if (e.pointerId === id) clear();
       };
+  const controlCode = (e) => e.code || (/^[a-z]$/i.test(e.key) ? "Key" + e.key.toUpperCase() : e.key);
   dialog.onkeydown = (e) => {
+    const code = controlCode(e);
     if (stage !== "swim") return;
-    if (e.key.startsWith("Arrow")) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (code === "KeyX") {
+      s.pitch = s.yaw = s.roll = 0;
       mouseTarget = null;
-      keys.add(e.key);
+    }
+    if (e.key.startsWith("Arrow") || /^Key[WASDQERF]$/.test(code)) {
+      mouseTarget = null;
+      keys.add(code);
       e.preventDefault();
     }
-    if (e.code === "Space") {
+    if (code === "Space" || code === " ") {
       e.preventDefault();
       pause();
     }
   };
-  dialog.onkeyup = (e) => keys.delete(e.key);
+  dialog.onkeyup = (e) => keys.delete(controlCode(e));
+  const axis = (plus, minus) => Number(keys.has(plus)) - Number(keys.has(minus));
   function frame(now) {
     if (!dialog.open) return;
     request = requestAnimationFrame(frame);
@@ -255,8 +301,10 @@ export function voyage(audio, exit) {
           // Ease off over the last three units; step caps diagonal speed.
           s.step((mouseTarget.x - s.x) / 3, (mouseTarget.y - s.y) / 3);
         } else s.step(
-          dx + Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft")),
-          dy + Number(keys.has("ArrowUp")) - Number(keys.has("ArrowDown")),
+          dx + axis("ArrowRight", "ArrowLeft") + axis("KeyD", "KeyA"),
+          dy + axis("ArrowUp", "ArrowDown") + axis("KeyR", "KeyF"),
+          axis("KeyW", "KeyS"),
+          axis("KeyE", "KeyQ"),
         );
         remaining -= 1 / 60;
       }
@@ -300,7 +348,7 @@ export function voyage(audio, exit) {
       "/" +
       s.required +
       " needed · " +
-      Math.round(s.speed) +
+      Math.round(s.travel) +
       " m/s";
     if ($("meter").textContent !== text) $("meter").textContent = text;
     $("distance").value = s.z / s.length;
