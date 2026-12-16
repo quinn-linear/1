@@ -1,10 +1,10 @@
 import { course, medal, routes } from "./current.mjs";
-import { film, swim, stories } from "./ocean.js";
+import { film, swim, swimTarget, stories, opening, prologue } from "./ocean.js";
 export function voyage(audio, exit) {
   const $ = (id) => document.getElementById(id),
     dialog = $("voyage"),
     canvas = $("water"),
-    c = canvas.getContext("2d"),
+    c = canvas.getContext("2d", { alpha: false }),
     calm = matchMedia("(prefers-reduced-motion: reduce)");
   let w,
     h,
@@ -19,13 +19,18 @@ export function voyage(audio, exit) {
     remaining,
     id,
     origin,
+    mouseTarget,
+    captured = false,
     dx = 0,
     dy = 0,
     request;
-  let redraw = true;
+  let redraw = true,
+    pixelBudget = 1150,
+    late = 0;
   const keys = new Set();
   function clear() {
     keys.clear();
+    mouseTarget = null;
     id = null;
     dx = dy = 0;
   }
@@ -33,13 +38,14 @@ export function voyage(audio, exit) {
     redraw = true;
     w = dialog.clientWidth;
     h = dialog.clientHeight;
-    const k = Math.min(1.5, devicePixelRatio, 1350 / Math.max(w, h));
+    const k = Math.min(1.5, devicePixelRatio, pixelBudget / Math.max(w, h));
     canvas.width = w * k;
     canvas.height = h * k;
     c.setTransform(k, 0, 0, k, 0, 0);
   }
   function close() {
     stage = "closed";
+    releaseMouse();
     clear();
     cancelAnimationFrame(request);
     dialog.close();
@@ -58,6 +64,7 @@ export function voyage(audio, exit) {
     clear();
     redraw = true;
     stage = name;
+    if (name !== "swim") releaseMouse();
     age = 0;
     last = performance.now();
     $("storyTitle").textContent = title;
@@ -78,7 +85,9 @@ export function voyage(audio, exit) {
       request = requestAnimationFrame(frame);
     }
   }
+  let shot = -1;
   function story(i, next) {
+    shot = -1;
     index = i;
     after = next;
     misses = 0;
@@ -90,7 +99,7 @@ export function voyage(audio, exit) {
       calm.matches ? "Continue" : "Skip ›",
     );
     if (calm.matches) $("caption").textContent = stories[i].slice(1).join(" ");
-    audio.bloom(i + 1, 0.5);
+    if (i !== 0) audio.bloom(i + 1, 0.5);
   }
   function ready() {
     s = course(index);
@@ -98,9 +107,12 @@ export function voyage(audio, exit) {
     set(
       "ready",
       routes[index],
-      "Drag or use arrows. Aim the white sight through rings. Follow gold arrows. Catch " +
-        Math.ceil(s.gates.length / 2) +
-        " rings and reach the reef before time runs out.",
+      (matchMedia("(any-pointer: fine)").matches
+        ? "Mouse locks on swim · Move to steer · W/S thrust/reverse · A/D strafe · R/F rise/dive · Q/E roll · X level · Esc pause. "
+        : "Drag or use arrows to steer. ") + "Catch " +
+        s.required +
+        " rings and reach the reef before time runs out." +
+        (s.hazards.length ? " Dodge red urchins or lose speed." : ""),
       "Swim →",
     );
   }
@@ -134,19 +146,72 @@ export function voyage(audio, exit) {
     s.assisted = true;
     complete();
   };
-  $("action").onclick = () => {
+  function releaseMouse() {
+    captured = false;
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+  }
+  function captureMouse() {
+    if (!canvas.requestPointerLock || document.pointerLockElement === canvas) return;
+    // A blocked request leaves the original point-to-steer controls available.
+    try {
+      canvas.requestPointerLock()?.catch(() => {});
+    } catch { /* Embedded browsers may disallow capture. */ }
+  }
+  document.addEventListener("pointerlockchange", () => {
+    if (document.pointerLockElement === canvas) {
+      if (stage !== "swim") return releaseMouse();
+      captured = true;
+      mouseTarget = null;
+    } else if (captured) {
+      captured = false;
+      pause();
+    }
+  });
+  document.addEventListener("mousemove", (e) => {
+    if (!captured || stage !== "swim") return;
+    const x = e.movementX * 0.0018, y = -e.movementY * 0.0018;
+    // Turn in the ray's banked frame, within the forward-facing course.
+    const cos = Math.cos(s.roll), sin = Math.sin(s.roll);
+    s.yaw = Math.max(-0.72, Math.min(0.72, s.yaw + x * cos + y * sin));
+    s.pitch = Math.max(-0.58, Math.min(0.58, s.pitch + y * cos - x * sin));
+  });
+  $("action").onclick = (event) => {
     audio.unlock();
+    if (
+      stage === "story" &&
+      index === 0 &&
+      calm.matches &&
+      shot < prologue.length - 1
+    ) {
+      age = (shot + 1) * 4.6 + 0.01;
+      redraw = true;
+      return;
+    }
     if (stage === "story" || stage === "won") complete();
     else if (stage === "lost") ready();
-    else if (stage === "ready" || stage === "paused") set("swim", "", "", "");
+    else if (stage === "ready" || stage === "paused") {
+      set("swim", "", "", "");
+      if (event.pointerType === "mouse" || (!event.pointerType && matchMedia("(pointer: fine)").matches)) captureMouse();
+    }
+  };
+  function aim(e) {
+    if (captured || stage !== "swim" || id != null || keys.size) return;
+    s.yaw = s.pitch = s.roll = 0;
+    mouseTarget = swimTarget(s, canvas.getBoundingClientRect(), e.clientX, e.clientY);
+  }
+  canvas.onpointerleave = (e) => {
+    if (e.pointerType === "mouse") mouseTarget = null;
   };
   canvas.onpointerdown = (e) => {
     if (stage !== "swim" || !e.isPrimary) return;
+    if (e.pointerType === "mouse") return aim(e);
+    mouseTarget = null;
     id = e.pointerId;
     origin = [e.clientX, e.clientY];
     canvas.setPointerCapture(id);
   };
   canvas.onpointermove = (e) => {
+    if (e.pointerType === "mouse") return aim(e);
     if (id !== e.pointerId) return;
     dx = (e.clientX - origin[0]) / 48;
     dy = (origin[1] - e.clientY) / 48;
@@ -163,18 +228,27 @@ export function voyage(audio, exit) {
       (e) => {
         if (e.pointerId === id) clear();
       };
+  const controlCode = (e) => e.code || (/^[a-z]$/i.test(e.key) ? "Key" + e.key.toUpperCase() : e.key);
   dialog.onkeydown = (e) => {
+    const code = controlCode(e);
     if (stage !== "swim") return;
-    if (e.key.startsWith("Arrow")) {
-      keys.add(e.key);
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (code === "KeyX") {
+      s.pitch = s.yaw = s.roll = 0;
+      mouseTarget = null;
+    }
+    if (e.key.startsWith("Arrow") || /^Key[WASDQERF]$/.test(code)) {
+      mouseTarget = null;
+      keys.add(code);
       e.preventDefault();
     }
-    if (e.code === "Space") {
+    if (code === "Space" || code === " ") {
       e.preventDefault();
       pause();
     }
   };
-  dialog.onkeyup = (e) => keys.delete(e.key);
+  dialog.onkeyup = (e) => keys.delete(controlCode(e));
+  const axis = (plus, minus) => Number(keys.has(plus)) - Number(keys.has(minus));
   function frame(now) {
     if (!dialog.open) return;
     request = requestAnimationFrame(frame);
@@ -184,8 +258,22 @@ export function voyage(audio, exit) {
     if (!redraw && stage !== "swim" && (stage !== "story" || calm.matches))
       return;
     redraw = false;
-    age += dt;
+    if (!(calm.matches && stage === "story")) age += dt;
     if (stage === "story") {
+      if (index === 0) {
+        const current = Math.min(prologue.length - 1, Math.floor(age / 4.6));
+        if (current !== shot) {
+          shot = current;
+          $("storyTitle").textContent = prologue[shot][0];
+          $("caption").textContent = prologue[shot][1];
+          if (calm.matches)
+            $("action").textContent = shot === 4 ? "Play" : "Next ›";
+          audio.cue(shot);
+        }
+        opening(c, w, h, shot, calm.matches ? 0.6 : (age / 4.6) % 1);
+        if (age >= prologue.length * 4.6 && !calm.matches) complete();
+        return;
+      }
       if (
         !calm.matches &&
         age > 3.2 &&
@@ -199,12 +287,24 @@ export function voyage(audio, exit) {
       return;
     }
     if (stage === "swim") {
-      remaining += dt;
+      // Reduce raster cost after repeated missed frames, never change physics.
+      late = dt > 0.025 ? late + 2 : Math.max(0, late - 1);
+      if (late >= 10 && pixelBudget > 860) {
+        pixelBudget = Math.max(860, pixelBudget - 145);
+        late = 0;
+        resize();
+      }
+      remaining += Math.min(0.2, dt);
       const count = s.hits;
       while (remaining >= 1 / 60 && !s.done) {
-        s.step(
-          dx + Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft")),
-          dy + Number(keys.has("ArrowUp")) - Number(keys.has("ArrowDown")),
+        if (mouseTarget) {
+          // Ease off over the last three units; step caps diagonal speed.
+          s.step((mouseTarget.x - s.x) / 3, (mouseTarget.y - s.y) / 3);
+        } else s.step(
+          dx + axis("ArrowRight", "ArrowLeft") + axis("KeyD", "KeyA"),
+          dy + axis("ArrowUp", "ArrowDown") + axis("KeyR", "KeyF"),
+          axis("KeyW", "KeyS"),
+          axis("KeyE", "KeyQ"),
         );
         remaining -= 1 / 60;
       }
@@ -223,10 +323,12 @@ export function voyage(audio, exit) {
           misses++;
           set(
             "lost",
-            s.z >= s.length ? "More rings needed" : "Caught in the tide",
+            s.z >= s.length && s.hits < s.required
+              ? "More rings needed"
+              : "Caught in the tide",
             s.hits +
               " of " +
-              Math.ceil(s.gates.length / 2) +
+              s.required +
               " required rings · " +
               Math.min(100, Math.floor((s.z / s.length) * 100)) +
               "% crossed. " +
@@ -244,9 +346,9 @@ export function voyage(audio, exit) {
       "s  ·  " +
       s.hits +
       "/" +
-      Math.ceil(s.gates.length / 2) +
+      s.required +
       " needed · " +
-      Math.round(s.speed) +
+      Math.round(s.travel) +
       " m/s";
     if ($("meter").textContent !== text) $("meter").textContent = text;
     $("distance").value = s.z / s.length;

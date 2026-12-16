@@ -71,6 +71,14 @@
       outside Daily</span
     ><span>New daily reef at 00:00 UTC</span>
   </footer>
+  <dialog id="welcome" aria-label="Start Undertone">
+    <small>Prologue · The last note</small>
+    <h2>Undertone</h2>
+    <p>A little ray. A lost calf. Five silent reefs.</p>
+    <button id="begin">Begin with sound</button
+    ><button id="silent">Play silently</button
+    ><button id="skipOpening">Skip intro</button>
+  </dialog>
   <dialog id="menu" aria-label="Choose a dive">
     <div id="landing">
       <small>Bioluminescent waters</small>
@@ -92,7 +100,8 @@
       </div>
       <div class="extra">
         <button id="trials">Current trials · 3D</button
-        ><button id="replay">Watch intro</button>
+        ><button id="replay">Watch intro</button
+        ><button id="music">Music on</button>
       </div>
       <p id="notice" role="status"></p>
       <small>Progress saved in this browser</small>
@@ -141,7 +150,7 @@
     <canvas
       id="water"
       tabindex="0"
-      aria-label="Swim with arrow keys or drag"
+      aria-label="Move mouse to fly, Esc to pause, use arrow keys or drag on touch"
     ></canvas>
     <div id="helm">
       <button id="leave">Menu</button><span id="meter"></span

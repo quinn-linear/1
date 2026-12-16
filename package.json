@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/stage-undertone.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/stage-undertone.mjs",
     "build": "npm run build:orbit && next build",
     "build:orbit": "npm ci --prefix orbit --no-audit --no-fund && npm run build --prefix orbit && node -e \"require('node:fs').copyFileSync('orbit/Orbit.html','public/orbit.html')\"",
     "start": "next start",

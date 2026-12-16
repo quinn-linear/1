@@ -1,3 +1,6 @@
+import { cetacean } from "./pod.js";
+import { plant } from "./living.js";
+import { garden, wildlife } from "./living.js";
 import { random } from "./reef.mjs";
 import { specimen } from "./art.js";
 const tau = Math.PI * 2,
@@ -36,8 +39,8 @@ const stories = [
   ],
   [
     "The sea remembers",
-    "Five voices meet. The whole ocean hums beneath your wings.",
-    "A small ray answers from the shallows. This time, you sing back.",
+    "Five voices meet. Across the ridge, the calf hears her mother sing back.",
+    "Two tails slip beneath the waves together. Luma carries their song home.",
   ],
 ];
 export { stories };
@@ -78,37 +81,331 @@ function glow(c, x, y, r, color) {
   c.fillStyle = g;
   c.fillRect(x - r, y - r, 2 * r, 2 * r);
 }
-function ray(c, project, t, tint) {
-  const flap = Math.sin(t * 4) * 0.52;
-  const nose = project(0, 0.1, 1.3),
-    tail = project(0, 0, -0.65);
+function wingPose(phase, bank, lift, sign) {
+  return [
+    sign * (1.82 - 0.12 * Math.cos(phase)),
+    0.51 * Math.sin(phase - 0.65) - sign * bank * 0.45 + lift * 0.12,
+    0.22 + 0.16 * Math.cos(phase),
+  ];
+}
+function wake(c, project, s, sign, tint) {
+  const boost = s.streak ? Math.max(0, s.flash / 0.65) : 0;
+  const points = [];
+  for (let j = 0; j < s.wake.length; j++) {
+    const p = s.wake[s.wake.length - 1 - j],
+      u = j / 38,
+      [x, y, z] = wingPose(p.phase, p.bank, p.lift, sign);
+    points.push(
+      project(
+        x + sign * u * 0.44 + (p.x - s.x) * 0.24,
+        y + (p.y - s.y) * 0.2 - u * 0.64,
+        z - u * (2.3 + s.speed * 0.027),
+      ),
+    );
+  }
+  if (points.length < 2) return;
+  c.save();
+  c.globalCompositeOperation = "lighter";
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  const [x, y] = points[0],
+    end = points.at(-1),
+    ramp = c.createLinearGradient(x, y, ...end);
+  ramp.addColorStop(0, "#eaffff");
+  ramp.addColorStop(0.28, boost > 0.3 ? "#ffd285" : tint);
+  ramp.addColorStop(0.66, "#755fff88");
+  ramp.addColorStop(1, "#429bff00");
+  for (const [width, alpha] of [
+    [17 + 15 * boost, 0.12],
+    [7 + 6 * boost, 0.32],
+    [2.2 + boost, 0.94],
+  ]) {
+    c.lineWidth = width;
+    c.globalAlpha = alpha;
+    path(c, points, ramp, true);
+  }
+  for (let j = 1; j < points.length; j++) {
+    const u = j / 38,
+      [px, py] = points[j];
+    c.globalAlpha = (1 - u) * 0.8;
+    c.fillStyle = j % 3 ? tint : "#ffffff";
+    const spread = (6 + boost * 18) * u;
+    const size = 1 + boost * 2 + Math.sin(j * 7) * 0.8;
+    c.beginPath();
+    c.arc(
+      px + Math.cos(s.phase * 4 - j * 5) * spread,
+      py + Math.sin(j * 7 + s.phase) * spread,
+      size,
+      0,
+      tau,
+    );
+    c.fill();
+  }
+  c.globalAlpha = 1;
+  glow(c, x, y, 16 + boost * 17, tint);
+  c.restore();
+}
+function ray(c, project, t, tint, state = null) {
+  const phase = state?.phase ?? t * 3.5,
+    bank = state?.vx ?? 0,
+    lift = state?.vy ?? 0;
+  const nose = project(0, 0.12 + lift * 0.2, 1.3),
+    tail = project(0, -0.02, -0.67);
+  c.save();
+  c.lineCap = "round";
   for (const sign of [-1, 1]) {
-    const tip = project(sign * 1.65, flap, 0.22),
-      shoulder = project(sign * 0.55, 0.04, 0.38),
-      back = project(sign * 0.52, 0.08, -0.4);
-    path(c, [nose, tip, shoulder], tint);
-    path(c, [tip, shoulder, back], "#19708a");
-    path(c, [shoulder, tail, back], "#0b314c");
-    path(c, [nose, shoulder, tail], sign === 1 ? "#548da9" : "#285b82");
-    c.lineWidth = 1.7;
-    path(c, [tip, back, tail], tint, true);
-    for (let j = 1; j <= 3; j++) {
-      const [x, y] = project(sign * (0.15 + j * 0.12), 0.07, 0.3 - j * 0.14);
-      c.fillStyle = "#f4ffff";
-      c.fillRect(x, y, 2.8, 2.8);
+    const tip = project(...wingPose(phase, bank, lift, sign)),
+      wave = 0.25 * Math.sin(phase + 0.27) - bank * sign * 0.22;
+    if (state) wake(c, project, state, sign, tint);
+    const root = project(0.57 * sign, 0.03, 0),
+      edge = project(1.19 * sign, wave, 0.17);
+    const skin = c.createLinearGradient(...root, ...tip);
+    skin.addColorStop(0, "#123c68");
+    skin.addColorStop(0.46, "#147893");
+    skin.addColorStop(0.86, tint);
+    skin.addColorStop(1, "#f4ffff");
+    c.fillStyle = skin;
+    c.beginPath();
+    c.moveTo(...nose);
+    c.bezierCurveTo(
+      ...project(0.62 * sign, 0.16, 1.15),
+      ...project(sign, wave, 0.42),
+      ...tip,
+    );
+    c.bezierCurveTo(...edge, ...project(0.39 * sign, -0.1, -0.65), ...tail);
+    c.closePath();
+    c.fill();
+    c.beginPath();
+    c.moveTo(...nose);
+    c.bezierCurveTo(
+      ...project(0.62 * sign, 0.16, 1.15),
+      ...project(sign, wave, 0.42),
+      ...tip,
+    );
+    c.strokeStyle = tint;
+    c.lineWidth = 2;
+    c.stroke();
+    for (let j = 0; j < 3; j++) {
+      c.globalAlpha = 0.4 - j * 0.1;
+      c.lineWidth = 1.2;
+      c.beginPath();
+      c.moveTo(...project(0.05 * sign, 0, -0.47 + j * 0.19));
+      c.quadraticCurveTo(...project(0.61 * sign, wave * 0.8, 0), ...tip);
+      c.stroke();
+    }
+    c.globalAlpha = 1;
+    for (let j = 0; j < 9; j++) {
+      const u = j / 10,
+        [x, y] = project(
+          sign * (0.17 + 0.83 * u),
+          wave * u + 0.06,
+          0.77 - 0.54 * u - 0.13 * (j % 2),
+        );
+      c.fillStyle = j % 2 ? tint : "#eaffff";
+      c.beginPath();
+      c.arc(x, y, 1.35 + (j % 3) * 0.41, 0, tau);
+      c.fill();
     }
   }
-  c.lineWidth = 2;
-  path(
-    c,
-    [
-      tail,
-      project(0.1 * Math.sin(t * 3), 0, -1.1),
-      project(0.23 * Math.sin(t * 3), -0.13, -1.6),
-    ],
-    tint,
-    true,
+  c.beginPath();
+  c.moveTo(...tail);
+  c.bezierCurveTo(
+    ...project(0.2 * Math.sin(phase), 0, -1),
+    ...project(0.18 * Math.cos(phase), -0.11, -1.44),
+    ...project(0.25 * Math.sin(phase - 1) - bank * 0.5, -0.1, -1.88),
   );
+  c.strokeStyle = tint;
+  c.lineWidth = 2;
+  c.stroke();
+  c.restore();
+}
+export const prologue = [
+  [
+    "The singing sea",
+    "Each winter, five reefs sang a path home for the whales.",
+  ],
+  [
+    "The night of the quake",
+    "A ridge split the sea floor. One by one, the reefs fell silent.",
+  ],
+  [
+    "A voice in the dark",
+    "On the wrong side of the ridge, a calf called for her mother. No answering song came.",
+  ],
+  [
+    "The last note",
+    "Luma felt a single note humming in the sand. The little ray tucked it beneath her wings.",
+  ],
+  [
+    "Five drops",
+    "Send ripples through each reef. Ride the bright currents between them, and lead the calf home.",
+  ],
+];
+export function opening(c, w, h, shot, p) {
+  const u = Math.min(w, h),
+    cx = w * 0.5,
+    cy = h * 0.36,
+    time = shot * 4.6 + p * 4.6;
+  const colour = shot === 1 ? "#8f95ff" : "#72ffde";
+  sky(c, w, h, colour);
+  glow(c, cx, cy, u * 0.67, colour);
+  for (const [x, y, z] of dust) {
+    c.fillStyle = "#bcfffc77";
+    c.fillRect(
+      (x / 64 + 0.5) * w,
+      ((y / 44 + 0.5 - time * 0.011 + 1) % 1) * h,
+      1 + z * 0.012,
+      1 + z * 0.012,
+    );
+  }
+  if (shot === 0 || shot === 1 || shot === 4) {
+    let end;
+    for (let j = 0; j < 5; j++) {
+      const x = w * (0.1 + j * 0.2),
+        y =
+          h * (0.43 + 0.073 * Math.sin(j * 3.9)) +
+          (shot === 1 ? Math.max(0, p - 0.15 * j) * u * 0.16 : 0);
+      const radius = u * (0.046 + 0.013 * Math.cos(j * 3.9));
+      const lit =
+        shot === 0 ||
+        (shot === 1 && p < 0.14 + j * 0.15) ||
+        (shot === 4 && j * 0.19 < p);
+      if (end && lit) {
+        c.lineWidth = 2;
+        c.strokeStyle = "#bafff7";
+        c.beginPath();
+        c.moveTo(...end);
+        c.quadraticCurveTo(x - w * 0.1, y - u * 0.18, x, y);
+        c.stroke();
+      }
+      path(
+        c,
+        [
+          [x - radius * 2, h],
+          [x - radius, y + 15],
+          [x, y],
+          [x + radius, y + 15],
+          [x + radius * 2, h],
+        ],
+        "#072338",
+      );
+      c.save();
+      c.globalAlpha = lit ? 1 : 0.3;
+      c.drawImage(
+        plant(
+          j % 3,
+          ["#63ffcc", "#96ff69", "#ffce81", "#ff7ba6", "#96a1ff"][j],
+        ),
+        x - radius,
+        y - radius * 1.4,
+        radius * 2,
+        radius * 2,
+      );
+      c.restore();
+      if (lit) {
+        glow(c, x, y - radius * 0.6, radius * 2, colour);
+        c.beginPath();
+        c.arc(
+          x,
+          y - radius * 0.6,
+          radius * (0.6 + ((p * 2 + j * 0.2) % 1)),
+          0,
+          tau,
+        );
+        c.strokeStyle = "#ddfff59a";
+        c.stroke();
+      }
+      end = [x, y];
+    }
+    if (shot === 0) {
+      cetacean(c, w * (0.89 - p * 0.57), h * 0.21, u * 0.2, time, 0.27);
+      cetacean(
+        c,
+        w * (1.16 - p * 0.61),
+        h * 0.27,
+        u * 0.105,
+        time + 0.8,
+        0.34,
+        false,
+      );
+    }
+    if (shot === 1) {
+      for (let j = 0; j < 9; j++) {
+        const x = w * (0.46 + j * 0.026),
+          y = h * (0.9 - p * (0.35 + 0.26 * Math.sin(j * 2) ** 2));
+        path(
+          c,
+          [
+            [x - u * 0.08, h],
+            [x, y],
+            [x + u * 0.12, h],
+          ],
+          j % 2 ? "#0b3147" : "#02182a",
+        );
+      }
+      c.fillStyle = "rgba(0,5,23," + p * 0.58 + ")";
+      c.fillRect(0, 0, w, h);
+    }
+  } else {
+    for (let i = 0; i < 11; i++) {
+      const size = u * (0.22 + 0.1 * Math.sin(i * 21));
+      c.drawImage(
+        plant(i % 3, i % 2 ? "#73abff" : "#55e9d0"),
+        (i * w) / 10 - size / 2,
+        h * 0.61 - size,
+        size,
+        size,
+      );
+    }
+    if (shot === 2) {
+      const x = w * (0.72 - 0.33 * p),
+        y = cy + Math.sin(p * 5) * u * 0.04;
+      cetacean(c, x, y, u * (0.24 + 0.09 * p), time, 0.32 - 0.52 * p);
+      for (let j = 0; j < 3; j++) {
+        const f = (p * 2 + j / 3) % 1;
+        c.globalAlpha = 1 - f;
+        c.beginPath();
+        c.arc(x - u * 0.22, y, u * 0.35 * f, 2.2, 4.12);
+        c.strokeStyle = colour;
+        c.lineWidth = 2;
+        c.stroke();
+      }
+      c.globalAlpha = 1;
+    }
+  }
+  if (shot >= 3) {
+    const scale = u * (shot === 3 ? 0.18 - 0.05 * p : 0.062),
+      x = shot === 3 ? cx : w * (0.05 + 0.9 * p),
+      y = shot === 3 ? cy - u * 0.08 : cy - u * 0.12;
+    const noteY = shot === 3 ? cy + u * (0.16 - 0.24 * p) : y;
+    glow(c, x, noteY, u * 0.12, "#ffce73");
+    ray(
+      c,
+      (a, b, z) => [x + a * scale, y - (z * 0.5 + b) * scale],
+      time,
+      colour,
+    );
+    glow(c, x, noteY, u * 0.045, "#fff6af");
+    if (shot === 4)
+      for (let j = 0; j < 5; j++) {
+        const f = p - j * 0.19;
+        if (f < 0 || f > 0.3) continue;
+        c.beginPath();
+        c.ellipse(
+          w * (0.1 + j * 0.2),
+          h * 0.42,
+          f * u * 0.51,
+          f * u * 0.21,
+          0,
+          0,
+          tau,
+        );
+        c.strokeStyle = "#ffdf93";
+        c.stroke();
+      }
+  }
+  c.fillStyle = "rgba(0,8,24," + Math.max(0, 1 - Math.min(p, 1 - p) * 12) + ")";
+  c.fillRect(0, 0, w, h);
 }
 export function film(c, w, h, index, f) {
   const t = f * 7,
@@ -148,6 +445,8 @@ export function film(c, w, h, index, f) {
     }
   }
   if (index === 5) {
+    cetacean(c, w * (0.95 - 0.68 * f), h * 0.19, u * 0.18, t, 0.22);
+    cetacean(c, w * (1.2 - 0.67 * f), h * 0.245, u * 0.095, t + 0.7, 0.27);
     ray(
       c,
       (x, y, z) => [
@@ -194,11 +493,23 @@ export function film(c, w, h, index, f) {
     col,
   );
 }
+function camera(w, h) {
+  return { cx: w / 2, cy: h * 0.47, focus: Math.min(w, h) * 0.94 };
+}
+
+// Unproject once per mouse move so the tracking camera doesn't cause drift.
+export function swimTarget(s, rect, x, y) {
+  const { cx, cy, focus } = camera(rect.width, rect.height);
+  const depth = (s.gates[s.passed]?.z ?? s.length) - s.z + 6;
+  return {
+    x: s.x + (x - rect.left - cx) * depth / focus,
+    y: s.y + (cy - (y - rect.top)) * depth / focus,
+  };
+}
+
 export function swim(c, w, h, s, index, calm) {
   const tint = palettes[index],
-    cx = w / 2,
-    cy = h * 0.47,
-    focus = Math.min(w, h) * 0.94,
+    { cx, cy, focus } = camera(w, h),
     t = calm ? 0 : s.time;
   sky(c, w, h, tint);
   glow(c, cx, cy, focus * 0.43, tint);
@@ -237,7 +548,19 @@ export function swim(c, w, h, s, index, calm) {
       path(c, [project(x, -18, z), v, project(x + 4, -18, z)], "#10425b");
       if (k % 2 === 0) glow(c, ...v, (focus * 1.3) / z, tint);
     }
+    garden(
+      c,
+      Math.floor((s.z + z + 0.1) / 10),
+      z,
+      project,
+      focus,
+      w,
+      h,
+      t,
+      index,
+    );
   }
+  wildlife(c, s, project, focus, w, h, t, tint, index);
   for (const [x, y, start] of dust) {
     const z = ((start + 700 - s.z) % 140) + 1,
       p = project(x, y, z);
@@ -248,6 +571,36 @@ export function swim(c, w, h, s, index, calm) {
       tint + "99",
       true,
     );
+  }
+  for (const a of s.hazards) {
+    if (a.passed || a.z - s.z > 93) continue;
+    const z = a.z - s.z + 6,
+      [x, y] = project(a.x, a.y, z),
+      r = (focus * a.radius) / z;
+    c.save();
+    c.translate(x, y);
+    c.beginPath();
+    c.arc(0, 0, r, 0, tau);
+    c.fillStyle = "#ff4f663d";
+    c.fill();
+    c.strokeStyle = "#ffafa0";
+    c.lineWidth = 1.5;
+    c.stroke();
+    c.rotate(t * 0.34);
+    c.beginPath();
+    for (let j = 0; j < 36; j++) {
+      const angle = (j * tau) / 36,
+        reach = (j % 2 ? 0.52 : 1) * r;
+      c.lineTo(Math.cos(angle) * reach, Math.sin(angle) * reach);
+    }
+    c.closePath();
+    c.fillStyle = "#721b48";
+    c.strokeStyle = "#ff8875";
+    c.lineWidth = 2;
+    c.fill();
+    c.stroke();
+    glow(c, 0, 0, r * 0.65, "#ff354f");
+    c.restore();
   }
   for (let i = s.gates.length - 1; i >= s.passed; i--) {
     const g = s.gates[i],
@@ -307,8 +660,60 @@ export function swim(c, w, h, s, index, calm) {
       c.stroke();
     }
   }
-  ray(c, (x, y, z) => project(s.x + x, s.y + y - 1.6, 6 + z), t, tint);
-  if (s.flash > 0) {
+  const cr = Math.cos(s.roll), sr = Math.sin(s.roll);
+  const cp = Math.cos(s.pitch), sp = Math.sin(s.pitch);
+  const cyaw = Math.cos(s.yaw), syaw = Math.sin(s.yaw);
+  // Keep the horizon steady. The small turquoise chevron shows the nose direction.
+  if (s.pitch || s.yaw || s.roll) {
+    c.save();
+    c.translate(cx + focus * 0.38 * syaw * cp, cy - focus * 0.38 * sp);
+    c.rotate(s.roll);
+    c.strokeStyle = "#8bffef";
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(-13, 4);
+    c.lineTo(0, -3);
+    c.lineTo(13, 4);
+    c.stroke();
+    c.restore();
+  }
+  ray(
+    c,
+    (x, y, z) => {
+      const right = x * cr + y * sr, up = y * cr - x * sr;
+      const forward = z * cp - up * sp;
+      return project(s.x + right * cyaw + forward * syaw,
+        s.y + up * cp + z * sp - 1.6, 6 + forward * cyaw - right * syaw);
+    },
+    t,
+    tint,
+    calm ? null : s,
+  );
+  const danger = s.hazards.find((a) => !a.passed && a.z - s.z < 74);
+  if (danger) {
+    c.save();
+    const y = Math.max(68, h * 0.19);
+    c.fillStyle = "#2d1025dd";
+    c.fillRect(cx - 88, y - 17, 176, 25);
+    c.fillStyle = "#ffdebe";
+    c.font = "bold 14px system-ui";
+    c.textAlign = "center";
+    c.fillText("Dodge the red urchin", cx, y);
+    if (Math.hypot(danger.x - s.x, danger.y - s.y) <= danger.radius) {
+      c.strokeStyle = "#ff6a64";
+      c.lineWidth = 4;
+      c.beginPath();
+      c.arc(cx, cy, 18, 0, tau);
+      c.stroke();
+    }
+    c.restore();
+  }
+  if (s.slow > 0) {
+    c.fillStyle = "#ffb097";
+    c.font = "bold 19px system-ui";
+    c.textAlign = "center";
+    c.fillText("Urchin · slowed", cx, h * 0.28);
+  } else if (s.flash > 0) {
     c.globalAlpha = Math.min(1, s.flash * 4);
     c.font = "bold 19px system-ui";
     c.textAlign = "center";
