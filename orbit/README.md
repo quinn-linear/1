@@ -23,3 +23,7 @@ Joining a multiplayer room requests microphone access and immediately enables pr
 ## DJ console
 
 Select Map → DJ console, then tap the deck or press E. Start Party starts the soundtrack and colored lighting for the room. Stop Party ends both. The header music button controls only your own audio. The library and cinema stay music-free. Late joiners follow the room clock; the party ends when the room empties. Reduced motion keeps the lighting steady.
+
+## Guided practice
+
+Open Map → Workbench, Triage, Projects or Views → Open practice console. Each simulation has a short briefing, hands-on tasks and a recap. Triage supports 1, 2, 3 and H. Projects supports Shift P when selecting issues, and Views supports Alt/Option V to save. All actions are simulated.

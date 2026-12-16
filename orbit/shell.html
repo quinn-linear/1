@@ -692,6 +692,19 @@
     #voiceInfo:not([hidden]) {position:fixed;right:3vw;top:131px;pointer-events:none;z-index:2;color:#e1e5f6;background:#0c1024eb;padding:6px 10px;border-radius:14px;font:12px system-ui}
     #listen:not([hidden]) ~ #voiceInfo {display:none}
     @media(max-width:760px){#voiceInfo:not([hidden]){top:104px;font-size:10px}}
+    .lab .steps{display:flex;gap:5px;margin:0 0 12px}
+    .lab .steps i{height:4px;flex:1;background:#373940;border-radius:6px}
+    .lab .steps .lit{background:linear-gradient(90deg,#8889ff,#86d9ff)}
+    .lab h2{font:600 19px/1.25 system-ui;margin:0 0 10px;outline:none;color:#fafaff}
+    .lab .case,.lab .receipt{border:1px solid #42445b;background:#222431;color:#e3e5fc;line-height:1.5;border-radius:10px;padding:12px;margin:8px 0;overflow-wrap:anywhere}
+    .lab .case div{margin-top:5px}
+    .lab .receipt{background:#162e2b;color:#99ebcb;border-color:#29534c}
+    .lab .actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+    .lab .actions button{min-height:44px;margin:0}
+    .lab .pair>*{min-width:0}
+    .lab input,.lab select{max-width:100%}
+    .lab button[aria-pressed=true]{border-color:#a7aaff;background:#35385b}
+    .lab button[aria-pressed=true]::before{content:'✓  ';color:#8affcb}
   </style>
   <body>
     <header>

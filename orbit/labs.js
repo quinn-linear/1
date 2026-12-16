@@ -1,8 +1,9 @@
+import { lesson } from "./lessons.js";
 import { board } from "./board.js";
 export const missions = [
   [
     "Workbench",
-    "Attach Aurora as context and ask about launch blockers.",
+    "Brief the launch lead and respond when the agent needs input.",
     "Mina owns WEB-42. The conversation retained Aurora as context. Return to it for follow-ups.",
     "workbench",
   ],
@@ -14,8 +15,8 @@ export const missions = [
   ],
   [
     "Triage",
-    "Link duplicates to the originals and accept the one new report.",
-    "Two duplicate reports consolidated. Their originals retain the context.",
+    "Review the launch inbox. Decide what to accept, decline, merge or snooze.",
+    "Triage cleared. Use 1 to accept, 2 to decline, 3 for duplicates and H to snooze.",
     "triage",
   ],
   [
@@ -32,13 +33,13 @@ export const missions = [
   ],
   [
     "Projects",
-    "Build Aurora’s roadmap. Put the prototype in Alpha, invite test and draft in Beta and announcement in Launch.",
+    "Create a cross-team launch project, select its issues and plan milestones.",
     "The project now has three milestones. Shift M changes an issue’s milestone.",
     "project-milestones",
   ],
   [
     "Views",
-    "Save a named view of only Mina’s work in progress.",
+    "Build a live issue view, predict changes and share it with the launch team.",
     "Saved filters keep the view current as issues change.",
     "custom-views",
   ],
@@ -56,6 +57,13 @@ export const missions = [
   ],
 ];
 export function lab(i, root, finish, miss) {
+  if ([0, 2, 5, 6].includes(i))
+    return lesson(i, root, finish, miss, (area, next) =>
+      exercise(i, area, next, miss),
+    );
+  exercise(i, root, finish, miss);
+}
+function exercise(i, root, finish, miss) {
   let $ = (s) => root.querySelector(s),
     hint = document.getElementById("hint");
   function fail(s) {
@@ -112,6 +120,7 @@ export function lab(i, root, finish, miss) {
                   matches.append(b);
                 }
             };
+            input.oninput();
             input.focus();
           });
         add('<textarea rows=2 placeholder="Message Linear Agent…"></textarea>');
@@ -264,7 +273,7 @@ export function lab(i, root, finish, miss) {
       });
       return;
     }
-    if (i === 6 || i === 8) {
+    if (i === 8) {
       add(
         "<div class=pair>" +
           select("Assignee", ["All", "Mina", "Ada"]) +
@@ -289,37 +298,24 @@ export function lab(i, root, finish, miss) {
             )
           )
             return;
-          let b = document.createElement(i === 8 ? "button" : "div");
+          const b = document.createElement("button");
           b.className = "record";
           b.textContent =
             r.join(" · ") +
-            (i === 8
-              ? scheduled.has(j)
-                ? " → Current cycle"
-                : " · + Cycle"
-              : "");
+            (scheduled.has(j) ? " → Current cycle" : " · + Cycle");
           b.onclick = () => {
-            if (i === 8) {
-              if (scheduled.has(j)) scheduled.delete(j);
-              else scheduled.add(j);
-              filter();
-            }
+            if (scheduled.has(j)) scheduled.delete(j);
+            else scheduled.add(j);
+            filter();
           };
           list.append(b);
         });
       }
       fields.forEach((f) => (f.onchange = filter));
       filter();
-      if (i === 6) add('<input placeholder="View name">');
       button(
-        i === 6 ? "Save view" : "Confirm launch",
+        "Confirm launch",
         () => {
-          if (i === 6)
-            return fields[0].value === "Mina" &&
-              fields[1].value === "In Progress" &&
-              $("input").value.trim()
-              ? finish()
-              : fail("Filter on both properties and name the view.");
           if (
             fields[0].value === "Ada" &&
             fields[1].value === "Todo" &&

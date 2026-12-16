@@ -28,6 +28,7 @@ try {
 const music = club($("music"), () => done.size, world.pos);
 world.crew.syncMusic(music);
 function show(tag, title, body, actions, closable = true) {
+  panel.onkeydown = null;
   panel.className = started ? "" : "intro";
   panel.innerHTML =
     (closable
