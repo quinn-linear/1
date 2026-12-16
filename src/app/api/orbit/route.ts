@@ -1,0 +1,195 @@
+import { createHash } from "node:crypto";
+
+// One atomic read/modify/write, even across concurrent Vercel instances.
+// Only the hash of a tab's private random key is stored; neither leaves the server in snapshots.
+const sync = `
+local clock = redis.call('TIME')
+local now = tonumber(clock[1])
+local ms = now*1000 + math.floor(tonumber(clock[2])/1000)
+local party = 0
+local room = cjson.decode(redis.call('GET',KEYS[1]) or '{}')
+local id = ARGV[1]
+local used = {}
+for key,p in pairs(room) do
+  if p.expires <= now or (key == id and ARGV[2] == 'leave') then room[key] = nil
+  else used[p.slot] = true; party = p.party or 0 end
+end
+local slot = 0
+if ARGV[2] ~= 'leave' then
+  slot = room[id] and room[id].slot or 1
+  if not room[id] then while used[slot] do slot = slot + 1 end end
+  if slot > 8 then return 'full' end
+  local p = cjson.decode(ARGV[2])
+  if room[id] and p.x^2 + (p.z+1.55)^2 <= 3.4^2 then
+    if ARGV[5]=='start' and party==0 then party=ms end
+    if ARGV[5]=='stop' then party=0 end
+  end
+  p.slot = slot
+  p.expires = now + 15
+  p.peer = string.sub(id,1,24)
+  if room[id] then p.mail = room[id].mail end
+  if ARGV[3] ~= '' then
+    local msg = cjson.decode(ARGV[3])
+    for _,other in pairs(room) do
+      if other.peer == msg.to and other.voice and p.voice and (other.x-p.x)^2+(other.y-p.y)^2+(other.z-p.z)^2 < 81 then
+        other.mail = other.mail or {}
+        other.mail[p.peer] = msg
+      end
+    end
+  end
+  room[id] = p
+end
+-- Limit relay issuance per deployment, after admission, never on a full room.
+local relay = false
+if room[id] and room[id].voice and ARGV[4] == '1' then
+  local quota = KEYS[1] .. ':turn:' .. math.floor(now/60)
+  if redis.call('INCR',quota) <= 16 then relay = true end
+  redis.call('EXPIRE',quota,65)
+end
+local messages = {}
+if room[id] and room[id].mail then
+  for _,other in pairs(room) do
+    local m = room[id].mail[other.peer]
+    if m then m.from = other.peer; table.insert(messages,m) end
+  end
+  room[id].mail = nil
+end
+for _,p in pairs(room) do p.party=party end
+redis.call('SET',KEYS[1],cjson.encode(room),'EX',16)
+local players = {}
+for key,p in pairs(room) do
+  if key ~= id then p.expires = nil; p.mail = nil; table.insert(players,p) end
+end
+return cjson.encode({party=party,ms=ms,slot=slot,players=players,messages=messages,relay=relay,peer=string.sub(id,1,24)})`;
+
+export async function POST(request: Request) {
+  const fail = (status: number) => new Response(null, { status });
+  if (
+    request.headers.get("origin") !==
+      (process.env.VERCEL ? "https:" : new URL(request.url).protocol) +
+        "//" +
+        request.headers.get("host") ||
+    request.headers.get("content-type") !== "application/json"
+  )
+    return fail(403);
+  if (Number(request.headers.get("content-length")) > 16384) return fail(413);
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body.key !== "string" || !/^[a-f0-9]{32}$/.test(body.key))
+    return fail(400);
+  const { name, x, y, z, yaw, air, signal } = body;
+  if (
+    signal &&
+    (typeof signal.to !== "string" ||
+      !/^[a-f0-9]{24}$/.test(signal.to) ||
+      !["offer", "answer", "restart"].includes(signal.type) ||
+      typeof signal.sdp !== "string" ||
+      signal.sdp.length > 12000 ||
+      typeof signal.nonce !== "string" ||
+      !/^[a-f0-9]{16}$/.test(signal.nonce))
+  )
+    return fail(400);
+  if (
+    !body.leave &&
+    (typeof name !== "string" ||
+      !name.trim() ||
+      name.length > 20 ||
+      ![x, y, z, yaw].every((v) => Number.isFinite(v) && Math.abs(v) < 500) ||
+      typeof air !== "boolean")
+  )
+    return fail(400);
+  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+  const token =
+    process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!url || !token) return fail(503);
+  const room =
+    "orbit:v1:" +
+    (process.env.VERCEL_DEPLOYMENT_ID ||
+      process.env.VERCEL_URL ||
+      new URL(request.url).host);
+  const id = createHash("sha256").update(body.key).digest("hex");
+  const keyId = process.env.TURN_KEY_ID;
+  const secret = process.env.TURN_KEY_API_TOKEN;
+  // Only opt in on protected previews. Never issue relay access on the public site.
+  const relay =
+    process.env.VERCEL_ENV === "preview" &&
+    body.relay === true &&
+    keyId &&
+    secret;
+  const pose = body.leave
+    ? "leave"
+    : JSON.stringify({
+        name: name.trim(),
+        x,
+        y,
+        z,
+        yaw,
+        air,
+        voice: body.voice === true,
+      });
+  try {
+    const reply = await fetch(url, {
+      method: "POST",
+      cache: "no-store",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify([
+        "EVAL",
+        sync,
+        1,
+        room,
+        id,
+        pose,
+        signal
+          ? JSON.stringify({
+              to: signal.to,
+              type: signal.type,
+              sdp: signal.sdp,
+              nonce: signal.nonce,
+            })
+          : "",
+        relay ? "1" : "0",
+        body.dj === "start" || body.dj === "stop" ? body.dj : "",
+      ]),
+      signal: AbortSignal.timeout(3500),
+    });
+    if (!reply.ok) return fail(502);
+    const { result } = await reply.json();
+    if (result === "full") return fail(409);
+    const state = JSON.parse(result);
+    if (state.relay && relay) {
+      try {
+        const response = await fetch(
+          "https://rtc.live.cloudflare.com/v1/turn/keys/" +
+            encodeURIComponent(keyId!) +
+            "/credentials/generate-ice-servers",
+          {
+            method: "POST",
+            cache: "no-store",
+            headers: {
+              Authorization: "Bearer " + secret,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ ttl: 3600 }),
+            signal: AbortSignal.timeout(1600),
+          },
+        );
+        if (response.ok) {
+          const { iceServers } = await response.json();
+          const list = Array.isArray(iceServers) ? iceServers : [iceServers];
+          if (list.length && list.every((s) => s?.urls))
+            state.iceServers = list;
+        }
+      } catch {
+        /* Direct connections and room admission stay available. */
+      }
+    }
+    delete state.relay;
+    if (!Array.isArray(state.messages)) state.messages = [];
+    if (!Array.isArray(state.players)) state.players = [];
+    return Response.json(state, { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return fail(502);
+  }
+}

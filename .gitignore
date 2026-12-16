@@ -9,4 +9,5 @@ next-env.d.ts
 .vercel
 __pycache__
 
+/public/orbit.html
 /public/undertone/
