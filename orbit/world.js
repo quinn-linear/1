@@ -1,3 +1,4 @@
+import { extraRooms } from "./extra.js";
 import { deck } from "./deck.js";
 import { crew } from "./crew.js";
 import { sightlines } from "./sightlines.js";
@@ -132,12 +133,18 @@ export function arena(names) {
         if (e.pointerId === look) look = null;
       };
   function blocked(x, z) {
+    if (extras.playing() || extras.inside()) return extras.blocked(x, z);
     return walls.some(([a, b, c, d]) => x > a && x < b && z > c && z < d);
   }
   // Find a walkable route through the doors, not a straight line through a wall.
   let route = [],
     prev = "";
   function path(i) {
+    if (extras.playing() || extras.inside()) {
+      prev = "";
+      route = [];
+      return;
+    }
     let x = Math.round(pos.x),
       z = Math.round(pos.z),
       key = x + ":" + z + ":" + i;
@@ -186,6 +193,7 @@ export function arena(names) {
     pitch = 0;
   }
   function travel(i) {
+    extras.leave();
     let gate = gates[i];
     pos.copy(gate.g.position);
     pos.x += Math.sin(gate.angle) * 4;
@@ -287,6 +295,14 @@ export function arena(names) {
         grounded = true;
       } else grounded = false;
     }
+    const normalFov = cam.aspect < 1 ? 82 : 68;
+    const fov = extras.playing()
+      ? Math.max(normalFov, (2 * Math.atan(0.62 / cam.aspect) * 180) / Math.PI)
+      : normalFov;
+    if (cam.fov !== fov) {
+      cam.fov = fov;
+      cam.updateProjectionMatrix();
+    }
     cam.rotation.set(pitch, -yaw, 0, "YXZ");
     let near = -1;
     gates.forEach(({ g }, i) => {
@@ -301,7 +317,15 @@ export function arena(names) {
     players.frame(dt, pos);
     visibility(cam);
     update(t, target, done, pos, pulse);
-    partyLights(partyTime, pulse);
+    extras.frame(t, () => {
+      reset();
+      pos.set(-56, 1.66, -5);
+      yaw = 0;
+      pitch = 0.28;
+      vertical = 0;
+      grounded = true;
+    });
+    partyLights(extras.inside() ? -1 : partyTime, pulse);
     renderer.render(scene, cam);
     return near;
   }
@@ -321,10 +345,19 @@ export function arena(names) {
     }
   });
   function vista(place) {
+    extras.leave();
     reset();
     vertical = 0;
     grounded = true;
-    if (place === 11) {
+    if (place === 12) {
+      pos.set(0, 1.66, -26.65);
+      yaw = 0;
+      pitch = 0.106;
+    } else if (place === 13) {
+      pos.set(-36.8, 1.66, -11.65);
+      yaw = Math.PI;
+      pitch = 0.065;
+    } else if (place === 11) {
       pos.set(0, 1.66, -3.65);
       yaw = Math.PI;
       pitch = -0.16;
@@ -417,7 +450,6 @@ export function arena(names) {
       .find((hit) => Number.isInteger(hit.object.userData.volume))?.object
       .userData.volume;
   }
-  vista(0);
   const players = crew(scene, () => ({
     x: pos.x,
     y: pos.y,
@@ -425,7 +457,10 @@ export function arena(names) {
     yaw: yaw % (2 * Math.PI),
     air: !grounded,
   }));
+  const extras = extraRooms(scene, pos, cam, players.flags);
+  vista(0);
   return {
+    extras,
     crew: players,
     hitDeck(x, y) {
       const ray = new T.Raycaster();

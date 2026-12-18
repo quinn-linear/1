@@ -24,6 +24,15 @@ if ARGV[2] ~= 'leave' then
     if ARGV[5]=='start' and party==0 then party=ms end
     if ARGV[5]=='stop' then party=0 end
   end
+  local prior=room[id]
+  p.points=prior and prior.points or 0
+  p.voted=prior and prior.voted or -1
+  local round=math.floor(ms/16000)
+  local choice=tonumber(ARGV[7])
+  if prior and math.abs(p.x)<7 and p.z < -25 and p.z > -39 and ms%16000<12000 and tonumber(ARGV[6])==round and p.voted~=round and choice and choice>=0 and choice<=2 then
+    p.voted=round
+    if choice==(round*7+math.floor(round/4))%3 then p.points=p.points+1 end
+  end
   p.slot = slot
   p.expires = now + 15
   p.peer = string.sub(id,1,24)
@@ -60,7 +69,8 @@ local players = {}
 for key,p in pairs(room) do
   if key ~= id then p.expires = nil; p.mail = nil; table.insert(players,p) end
 end
-return cjson.encode({party=party,ms=ms,slot=slot,players=players,messages=messages,relay=relay,peer=string.sub(id,1,24)})`;
+local me=room[id] or {}
+return cjson.encode({me={points=me.points,voted=me.voted},party=party,ms=ms,slot=slot,players=players,messages=messages,relay=relay,peer=string.sub(id,1,24)})`;
 
 export async function POST(request: Request) {
   const fail = (status: number) => new Response(null, { status });
@@ -151,6 +161,8 @@ export async function POST(request: Request) {
           : "",
         relay ? "1" : "0",
         body.dj === "start" || body.dj === "stop" ? body.dj : "",
+        Number.isSafeInteger(body.guess?.round) ? body.guess.round : -1,
+        Number.isInteger(body.guess?.choice) ? body.guess.choice : -1,
       ]),
       signal: AbortSignal.timeout(3500),
     });
