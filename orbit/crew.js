@@ -1,3 +1,4 @@
+import { quiz } from "./flags.js";
 import { voiceRoom } from "./voice.js";
 import * as T from "three";
 const colors = [
@@ -187,7 +188,8 @@ export function crew(scene, pose) {
     badge = document.createElement("div");
   badge.id = "crew";
   document.body.append(badge);
-  const voice = voiceRoom();
+  const voice = voiceRoom(),
+    flags = quiz();
   let session = null,
     music;
   function syncMusic(value) {
@@ -209,6 +211,7 @@ export function crew(scene, pose) {
               name: s.name,
               dj,
               relay: !s.ready,
+              guess: flags.packet(),
               ...pose(),
               ...voice.packet(),
             },
@@ -221,6 +224,7 @@ export function crew(scene, pose) {
     const s = session;
     session = null;
     voice.stop();
+    flags.reset();
     if (s) {
       music?.sync(0, 0);
       clearTimeout(s.timer);
@@ -246,11 +250,17 @@ export function crew(scene, pose) {
         return msg;
       }
       if (!response.ok) throw Error();
-      const { slot, players, peer, messages, iceServers, party, ms } =
+      const { slot, players, peer, messages, iceServers, party, ms, me } =
         await response.json();
       if (session !== s) return;
       if (command === s.dj) s.dj = null;
       const now = performance.now();
+      flags.sync(ms + (now - at) / 2, players, {
+        ...pose(),
+        name: s.name,
+        slot,
+        ...me,
+      });
       music?.sync(party, (ms - party + (now - at) / 2) / 1000);
       if (!s.ready) {
         voice.configure(iceServers);
@@ -295,6 +305,7 @@ export function crew(scene, pose) {
   }
   addEventListener("pagehide", stop);
   return {
+    flags,
     syncMusic,
     dj() {
       music.unlock();

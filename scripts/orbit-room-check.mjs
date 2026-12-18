@@ -1,3 +1,4 @@
+import { question } from "../orbit/flags.js";
 // Run only against an empty local server backed by a test Redis database.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -38,6 +39,32 @@ try {
   const view = await (await sync(accepted[1])).json();
   assert.ok(view.players.some((p) => p.x === 7 && p.air));
   const read = async (key, fields) => (await sync(key, fields)).json();
+  const arcade = { x: 0, z: -27 };
+  const { ms } = await read(accepted[0], arcade);
+  if (ms % 16000 > 10000)
+    await new Promise((resolve) => setTimeout(resolve, 16100 - (ms % 16000)));
+  const round = Math.floor((await read(accepted[1], arcade)).ms / 16000),
+    choice = question(round).answer;
+  const cast = (key, n) =>
+    read(key, { ...arcade, guess: { round, choice: n } });
+  await Promise.all([
+    cast(accepted[0], choice),
+    cast(accepted[1], (choice + 1) % 3),
+  ]);
+  assert.equal((await cast(accepted[1], choice)).me.points, 0);
+  const check = await cast(accepted[0], choice);
+  assert.equal(check.me.points, 1);
+  assert.equal(check.me.voted, round);
+  const observer = await read(accepted[2], arcade);
+  assert.equal(
+    observer.players.find((p) => p.slot === states[0].slot).points,
+    1,
+  );
+  assert.equal(
+    (await read(accepted[2], { guess: { round, choice } })).me.points,
+    0,
+  );
+  console.log("Flag answer locks, range and shared scoreboard passed");
   assert.equal((await read(accepted[0], { x: 18, dj: "start" })).party, 0);
   const starts = await Promise.all(
     accepted.slice(0, 2).map((k) => read(k, { z: -3.65, dj: "start" })),

@@ -27,3 +27,9 @@ Select Map → DJ console, then tap the deck or press E. Start Party starts the 
 ## Guided practice
 
 Open Map → Workbench, Triage, Projects or Views → Open practice console. Each simulation has a short briefing, hands-on tasks and a recap. Triage supports 1, 2, 3 and H. Projects supports Shift P when selecting issues, and Views supports Alt/Option V to save. All actions are simulated.
+
+## Flag Rush and the cinema exit
+
+Use Map → Flag Rush. Tap a pad, aim and press E, or press 1, 2 or 3. Everyone in the arcade shares the same 12-second round and four-second reveal. The first guess counts. Each correct answer earns one point for that room session. Solo mode uses a local scoreboard.
+
+Facing the cinema screen, walk down the middle aisle and turn left after the seats. Open EXIT with E or the touch prompt. Press E again to return. The floating sculpture uses the supplied portrait, projected onto a shaped mesh.
