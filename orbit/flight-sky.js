@@ -82,25 +82,26 @@ export function flightSky(scene) {
         float phase = fract(seed.z + time * (.86 + seed.y));
         vec2 head = dir * (.085 + phase * phase * 2.3);
         float len = (.06 + .56 * phase) * warp;
-        float width = (.0015 + .004 * seed.y) * phase;
+        float width = (.003 + .008 * seed.y) * phase;
         tint = mix(vec3(.18,.72,1.), vec3(.88,.48,1.), seed.y)
-             * warp * smoothstep(.0, .38, phase);
+             * 1.65 * warp * smoothstep(.0, .38, phase);
         if (seed.w > 0.) {
           float f = fract((time + seed.w * .72) / 3.6);
           dir = normalize(vec2(-1., -.22 - .37 * seed.y));
           head = vec2((.75 - 3. * f) * aspect, .9 - .22 * seed.w - f * 1.25);
           len = .76;
-          width = .012;
+          width = .019;
           tint = vec3(1.,.85,.62) * 2.7 * smoothstep(0., .08, f) * (1. - smoothstep(.42, .6, f));
         }
-        vec2 p = head - dir * len * tail.x + vec2(-dir.y, dir.x) * width * tail.y;
+        vec2 p = head - dir * len * tail.x + vec2(dir.y, -dir.x) * width * tail.y;
         gl_Position = vec4(p.x / aspect, p.y, .98, 1.);
       }`,
     fragmentShader: `
       varying vec3 tint;
       varying vec2 tail;
       void main() {
-        float glow = pow(1. - abs(tail.y), 2.) * pow(1. - tail.x, 2.);
+        float glow = pow(max(0., 1. - abs(tail.y)), 2.) * pow(max(0., 1. - tail.x), 2.);
+        glow += .75 * exp(-45. * tail.x - 3. * tail.y * tail.y);
         gl_FragColor = vec4(tint * glow, 1.);
       }`,
   }));
