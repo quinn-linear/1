@@ -1,3 +1,4 @@
+import { towerGame } from "./tower.js";
 import { extraRooms } from "./extra.js";
 import { deck } from "./deck.js";
 import { crew } from "./crew.js";
@@ -134,6 +135,7 @@ export function arena(names) {
       };
   function blocked(x, z) {
     if (extras.playing() || extras.inside()) return extras.blocked(x, z);
+    if (tower.floor(x, z) > pos.y - 1.66 + 0.015) return true;
     return walls.some(([a, b, c, d]) => x > a && x < b && z > c && z < d);
   }
   // Find a walkable route through the doors, not a straight line through a wall.
@@ -274,7 +276,9 @@ export function arena(names) {
     let f =
         sy + (keys.w || keys.arrowup || 0) - (keys.s || keys.arrowdown || 0),
       s = sx + (keys.d || 0) - (keys.a || 0),
-      v = (keys.shift ? 8.4 : 5.4) / Math.max(1, Math.hypot(s, f)),
+      v =
+        (keys.shift ? 8.4 : tower.active() ? 2.05 : 5.4) /
+        Math.max(1, Math.hypot(s, f)),
       k = 1 - Math.exp(-17 * dt);
     vx += ((Math.sin(yaw) * f + Math.cos(yaw) * s) * v - vx) * k;
     vz += ((-Math.cos(yaw) * f + Math.sin(yaw) * s) * v - vz) * k;
@@ -286,9 +290,19 @@ export function arena(names) {
       if (!blocked(pos.x, z)) pos.z = z;
     }
     if (!paused) {
-      let ground = height(pos.x, pos.z) + terrace(pos.x, pos.z) + 1.66;
+      let ground =
+        height(pos.x, pos.z) +
+        terrace(pos.x, pos.z) +
+        tower.floor(pos.x, pos.z) +
+        1.66;
+      // Analytical gravity preserves a full single-cube jump even on slow devices.
+      pos.y += vertical * dt - 8 * dt * dt;
       vertical -= 16 * dt;
-      pos.y += vertical * dt;
+      if (tower.active() && pos.y > 6.25) {
+        pos.y = 6.25;
+        vertical = Math.min(vertical, 0);
+      }
+      grounded = false;
       if (pos.y <= ground) {
         pos.y = ground;
         vertical = 0;
@@ -296,9 +310,13 @@ export function arena(names) {
       } else grounded = false;
     }
     const normalFov = cam.aspect < 1 ? 82 : 68;
-    const fov = extras.playing()
-      ? Math.max(normalFov, (2 * Math.atan(0.62 / cam.aspect) * 180) / Math.PI)
-      : normalFov;
+    const fov =
+      extras.playing() || tower.active()
+        ? Math.max(
+            normalFov,
+            (2 * Math.atan(0.62 / cam.aspect) * 180) / Math.PI,
+          )
+        : normalFov;
     if (cam.fov !== fov) {
       cam.fov = fov;
       cam.updateProjectionMatrix();
@@ -325,6 +343,7 @@ export function arena(names) {
       vertical = 0;
       grounded = true;
     });
+    tower.frame(t, extras.inside());
     partyLights(extras.inside() ? -1 : partyTime, pulse);
     renderer.render(scene, cam);
     return near;
@@ -349,7 +368,11 @@ export function arena(names) {
     reset();
     vertical = 0;
     grounded = true;
-    if (place === 12) {
+    if (place === 14) {
+      pos.set(24.45, 1.66, -13.5);
+      yaw = Math.PI / 2;
+      pitch = -0.27;
+    } else if (place === 12) {
       pos.set(0, 1.66, -26.65);
       yaw = 0;
       pitch = 0.106;
@@ -370,7 +393,7 @@ export function arena(names) {
       yaw = Math.PI;
       pitch = 0.37;
     } else if (place === 8) {
-      pos.set(25.55, 1.66, -15.35);
+      pos.set(23.75, 1.66, -15.35);
       yaw = 2.49;
       pitch = -0.12;
     } else if (place === 6) {
@@ -388,7 +411,7 @@ export function arena(names) {
       yaw = Math.PI;
       pitch = 0.19;
     } else if (place === 4) {
-      pos.set(26, 1.66, -14);
+      pos.set(23.6, 1.66, -14);
       yaw = Math.PI / 2;
       pitch = 0.18;
     } else if (place === 3) {
@@ -442,13 +465,13 @@ export function arena(names) {
       renderer.render(scene, cam);
     };
   }
+  const covers = scene.children.filter((item) =>
+    Number.isInteger(item.userData.volume),
+  );
+  const bookRay = new T.Raycaster();
   function volume(x = 0, y = 0) {
-    let ray = new T.Raycaster();
-    ray.setFromCamera(new T.Vector2(x, y), cam);
-    return ray
-      .intersectObjects(scene.children, false)
-      .find((hit) => Number.isInteger(hit.object.userData.volume))?.object
-      .userData.volume;
+    bookRay.setFromCamera(new T.Vector2(x, y), cam);
+    return bookRay.intersectObjects(covers, false)[0]?.object.userData.volume;
   }
   const players = crew(scene, () => ({
     x: pos.x,
@@ -458,9 +481,11 @@ export function arena(names) {
     air: !grounded,
   }));
   const extras = extraRooms(scene, pos, cam, players.flags);
+  const tower = towerGame(scene, cam, players);
   vista(0);
   return {
     extras,
+    tower,
     crew: players,
     hitDeck(x, y) {
       const ray = new T.Raycaster();

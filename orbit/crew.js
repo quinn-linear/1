@@ -1,3 +1,4 @@
+import { startTower, moveTower } from "../src/lib/orbit-tower.ts";
 import { quiz } from "./flags.js";
 import { voiceRoom } from "./voice.js";
 import * as T from "three";
@@ -190,6 +191,9 @@ export function crew(scene, pose) {
   document.body.append(badge);
   const voice = voiceRoom(),
     flags = quiz();
+  let tower = startTower(),
+    self = "solo",
+    builders = [];
   let session = null,
     music;
   function syncMusic(value) {
@@ -210,6 +214,7 @@ export function crew(scene, pose) {
               key: s.key,
               name: s.name,
               dj,
+              build: s.build,
               relay: !s.ready,
               guess: flags.packet(),
               ...pose(),
@@ -223,6 +228,9 @@ export function crew(scene, pose) {
   function stop() {
     const s = session;
     session = null;
+    tower = startTower();
+    self = "solo";
+    builders = [];
     voice.stop();
     flags.reset();
     if (s) {
@@ -237,7 +245,8 @@ export function crew(scene, pose) {
     let delay = 160;
     const at = performance.now();
     try {
-      const command = s.dj;
+      const command = s.dj,
+        build = s.build;
       const response = await send(s, false, command);
       if (session !== s) return;
       if (response.status === 409 || response.status === 503) {
@@ -250,10 +259,23 @@ export function crew(scene, pose) {
         return msg;
       }
       if (!response.ok) throw Error();
-      const { slot, players, peer, messages, iceServers, party, ms, me } =
-        await response.json();
+      const {
+        slot,
+        players,
+        peer,
+        messages,
+        iceServers,
+        party,
+        ms,
+        me,
+        tower: snapshot,
+      } = await response.json();
       if (session !== s) return;
       if (command === s.dj) s.dj = null;
+      if (s.build === build) s.build = null;
+      tower = snapshot;
+      self = peer;
+      builders = players;
       const now = performance.now();
       flags.sync(ms + (now - at) / 2, players, {
         ...pose(),
@@ -306,6 +328,23 @@ export function crew(scene, pose) {
   addEventListener("pagehide", stop);
   return {
     flags,
+    get tower() {
+      return tower;
+    },
+    get self() {
+      return self;
+    },
+    get builders() {
+      return builders;
+    },
+    build(kind, index = 0) {
+      if (session?.build) return;
+      const move = { kind, index, revision: tower.revision };
+      const next = moveTower(tower, move, self, pose(), builders);
+      if (!next) return;
+      if (session) session.build = move;
+      else tower = next;
+    },
     syncMusic,
     dj() {
       music.unlock();
