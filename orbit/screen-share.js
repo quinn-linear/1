@@ -12,33 +12,50 @@ export function audience(pos, peers) {
 
 export function screenShare(crew, pos, screen) {
   let capture, preview, owner, pending = 0;
+  let privateTest = false, muted = false, blocked = false;
   const approved = new Set();
   const stopButton = document.createElement("button");
   stopButton.id = "endShare";
   stopButton.hidden = true;
   document.body.append(stopButton);
 
-  function show(track) {
-    if (preview?.srcObject?.getVideoTracks()[0] === track) return;
+  function play(video) {
+    // Never feed a presenter's own capture back through their speakers.
+    video.muted = !!capture || muted;
+    blocked = false;
+    video.play().catch(() => {
+      if (video !== preview || video.muted) return;
+      blocked = true;
+      video.muted = true;
+      video.play().catch(() => {});
+    });
+  }
+  function show(tracks) {
+    const current = preview?.srcObject?.getTracks();
+    if (tracks && current?.length === tracks.length && tracks.every((t) => current.includes(t))) return;
     if (preview) {
+      preview.pause();
       preview.srcObject = null;
       preview.remove();
       preview = null;
+      blocked = false;
       screen.display(false);
     }
-    if (!track) return;
+    if (!tracks) return;
     preview = document.createElement("video");
-    preview.playsInline = preview.muted = preview.autoplay = true;
-    preview.srcObject = new MediaStream([track]);
+    preview.playsInline = true;
+    preview.srcObject = new MediaStream(tracks);
     screen.surface.replaceChildren(preview);
     screen.display(true);
+    play(preview);
   }
   function stop() {
     pending++;
-    capture?.stop();
+    capture?.getTracks().forEach((t) => t.stop());
     capture = null;
+    if (approved.size) crew.shareMedia(null, approved);
     approved.clear();
-    crew.shareVideo(null, approved);
+    privateTest = false;
     stopButton.hidden = true;
     show(null);
   }
@@ -48,29 +65,41 @@ export function screenShare(crew, pos, screen) {
   });
   addEventListener("pagehide", stop);
 
-  async function pick(viewers, revision, leave, hint) {
+  async function pick(viewers, revision, leave, hint, audio) {
     const attempt = ++pending;
+    const test = viewers.length === 0;
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: { frameRate: { ideal: 12, max: 20 }, width: { ideal: 1600 } },
-        audio: false, selfBrowserSurface: "exclude", surfaceSwitching: "exclude",
+        audio: audio ? { suppressLocalAudioPlayback: false } : false,
+        systemAudio: "exclude", windowAudio: "exclude",
+        selfBrowserSurface: "exclude", surfaceSwitching: "exclude",
       });
       const current = audience(pos, crew.builders);
       const recipients = current.filter((p) => viewers.some((v) => v.peer === p.peer));
-      if (attempt !== pending || !crew.online || !hint.isConnected ||
-          hint.closest("dialog")?.open === false || !recipients.length || owner) {
+      if (attempt !== pending || !inTheatre(pos) || !hint.isConnected ||
+          hint.closest("dialog")?.open === false || owner ||
+          (!test && (!crew.online || !recipients.length))) {
         stream.getTracks().forEach((t) => t.stop());
         hint.textContent = "Sharing canceled. Check who is still in the cinema.";
         return;
       }
-      capture = stream.getVideoTracks()[0];
-      if (capture.readyState !== "live") return stop();
-      capture.contentHint = "detail";
-      capture.onended = stop;
-      for (const p of recipients) approved.add(p.peer);
+      capture = stream;
+      const video = stream.getVideoTracks()[0];
+      if (video?.readyState !== "live") return stop();
+      video.contentHint = "detail";
+      video.onended = () => { if (stream === capture) stop(); };
+      privateTest = test;
       stopButton.hidden = false;
-      stopButton.textContent = "Starting share · Stop (X)";
-      crew.screen({ action: "share", revision });
+      if (test) {
+        // No room command or peer tracks, even if other people arrive later.
+        stopButton.textContent = "Private preview · Stop (X)";
+        show([video]);
+      } else {
+        for (const p of recipients) approved.add(p.peer);
+        stopButton.textContent = "Starting share · Stop (X)";
+        crew.screen({ action: "share", revision });
+      }
       leave();
     } catch (error) {
       if (attempt === pending) {
@@ -80,23 +109,37 @@ export function screenShare(crew, pos, screen) {
     }
   }
   function confirm(showMenu, panel, leave, revision) {
-    const viewers = audience(pos, crew.builders);
+    const viewers = crew.online ? audience(pos, crew.builders) : [];
     const actions = [];
-    if (viewers.length && navigator.mediaDevices?.getDisplayMedia) {
-      actions.push(["Choose a tab or window…", () => pick(viewers, revision, leave, panel.querySelector("#hint"))]);
+    const supported = navigator.mediaDevices?.getDisplayMedia;
+    const choose = (people, audio) => () => pick(people, revision, leave, panel.querySelector("#hint"), audio);
+    if (supported && viewers.length) {
+      actions.push(["Share with tab audio…", choose(viewers, true)],
+        ["Share video only…", choose(viewers, false)]);
     }
-    showMenu("Screen 01  /  Live", "Share your screen",
-      !navigator.mediaDevices?.getDisplayMedia ? "Use a supported desktop browser over HTTPS." :
-      !viewers.length ? "Have your teammates join the cinema within 9 m first." :
-      "Only the people listed below can watch. Names are self-chosen. Verify your audience, then choose just the tab you need. Hide private data and notifications. No system audio. Press X to stop.", actions);
-    const list = document.createElement("p");
-    list.textContent = viewers.map((p) => p.name + " (seat " + p.slot + ")").join(" · ");
-    panel.querySelector("section").before(list);
+    if (supported) actions.push(["Preview privately…", choose([], false)]);
+    showMenu("Screen 01", viewers.length ? "Share your screen" : "Private preview",
+      !supported ? "Use a supported desktop browser over HTTPS." :
+      !viewers.length ? "Test a tab or window on this screen. Only you can see it, even if someone joins. Press X to stop." :
+      "Verify the viewers below. Names are self-chosen. For sound, select a tab and enable tab audio in the browser picker. Hide private data and notifications. Private previews stay on this device. Press X to stop.", actions);
+    if (viewers.length) {
+      const list = document.createElement("p");
+      list.textContent = viewers.map((p) => p.name + " (seat " + p.slot + ")").join(" · ");
+      panel.querySelector("section").before(list);
+    }
   }
   return {
     confirm, stop,
     get active() { return !!capture; },
+    get privateTest() { return privateTest; },
     get visible() { return !!preview; },
+    get audio() { return !capture && !!preview?.srcObject?.getAudioTracks().length; },
+    get muted() { return muted || blocked; },
+    toggleAudio() {
+      if (!preview || capture) return;
+      muted = !(muted || blocked);
+      play(preview);
+    },
     sync(presenter, command) {
       if (owner === crew.self && presenter !== owner && capture) stop();
       owner = presenter;
@@ -107,17 +150,22 @@ export function screenShare(crew, pos, screen) {
         if (capture || preview) stop();
         return;
       }
+      if (privateTest) return;
       if (capture && owner === crew.self) {
         const peers = audience(pos, crew.builders);
         for (const id of approved) if (!peers.some((p) => p.peer === id)) approved.delete(id);
-        if (!approved.size) return stop();
-        const connected = crew.shareVideo(capture, approved);
+        if (!approved.size) {
+          crew.shareMedia(null, approved);
+          return stop();
+        }
+        const connected = crew.shareMedia(capture, approved);
+        const audio = capture.getAudioTracks().some((t) => t.readyState === "live");
         stopButton.textContent = connected
-          ? `Sharing · ${connected}/${approved.size} linked · Stop (X)`
+          ? `${audio ? "Tab audio" : "Video only"} · ${connected}/${approved.size} linked · Stop (X)`
           : "Connecting share · Stop (X)";
-        show(capture);
+        show(capture.getVideoTracks());
       } else if (owner && owner !== crew.self) {
-        show(crew.videoFrom(owner));
+        show(crew.screenFrom(owner));
       } else show(null);
     },
   };
