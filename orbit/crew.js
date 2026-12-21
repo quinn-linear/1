@@ -214,10 +214,10 @@ export function crew(scene, pose) {
               key: s.key,
               name: s.name,
               dj,
-              build: s.build,
+              build: s.build?.move,
               relay: !s.ready,
               guess: flags.packet(),
-              ...pose(),
+              ...(s.build?.contact ?? pose()),
               ...voice.packet(),
             },
       ),
@@ -338,12 +338,16 @@ export function crew(scene, pose) {
       return builders;
     },
     build(kind, index = 0) {
-      if (session?.build) return;
+      if (session?.build) return false;
       const move = { kind, index, revision: tower.revision };
-      const next = moveTower(tower, move, self, pose(), builders);
-      if (!next) return;
-      if (session) session.build = move;
+      const position = pose();
+      const next = moveTower(tower, move, self, position, builders);
+      if (!next) return false;
+      // The next room update may be sent after the player has landed.
+      if (session)
+        session.build = { move, contact: kind === "switch" ? position : null };
       else tower = next;
+      return true;
     },
     syncMusic,
     dj() {

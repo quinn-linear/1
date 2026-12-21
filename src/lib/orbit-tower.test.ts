@@ -23,6 +23,22 @@ function apply(
   assert.ok(next, `${kind} ${index}`);
   return next;
 }
+test("all 13 cubes start loose and the three extras can fill the snowflake", () => {
+  const initial = startTower();
+  assert.equal(initial.blocks.length, 13);
+  assert.equal(new Set(initial.blocks.map((b) => b.cell)).size, 13);
+  assert.equal(heightAt(initial, target), 0);
+  for (const [i, block] of initial.blocks.entries()) {
+    assert.equal(block.level, 1);
+    const held = apply(initial, "take", i);
+    assert.equal(heightAt(apply(held, "place", target), target), 1);
+  }
+  let tower = initial;
+  for (const i of [10, 11, 12])
+    tower = apply(apply(tower, "take", i), "place", target);
+  assert.equal(heightAt(tower, target), 3);
+});
+
 test("only one player can hold a cube, and only the top block can move", () => {
   const initial = startTower(),
     held = apply(initial, "take", 0);
@@ -52,7 +68,24 @@ test("only one player can hold a cube, and only the top block can move", () => {
   );
   assert.deepEqual(apply(held, "return", 0).blocks, initial.blocks);
 });
-test("two players build all four steps and only the summit can start or stop snow", () => {
+test("a jump from three cubes can hit the switch, but a low or wide jump misses", () => {
+  let t = startTower();
+  for (const i of [0, 1, 2]) t = apply(apply(t, "take", i), "place", target);
+  const jump = { ...corner(target), y: 5.84 };
+  const move = { kind: "switch", index: 0, revision: t.revision } as const;
+  for (const miss of [
+    { ...jump, y: 4.66 },
+    { ...jump, y: 4.86 },
+    { ...jump, x: jump.x + 1 },
+  ]) {
+    assert.equal(moveTower(t, move, "a", miss), null);
+  }
+  const hit = apply(t, "switch", 0, "a", { ...jump, x: jump.x + 0.65 });
+  assert.equal(hit.snow, true);
+  assert.equal(moveTower(hit, move, "a", jump), null);
+  assert.equal(apply(hit, "switch", 0, "b", jump).snow, false);
+});
+test("two players can still use the switch while standing on the fourth step", () => {
   let t = startTower();
   const foot = { ...corner(target), y: 1.66 };
   assert.equal(
@@ -73,9 +106,9 @@ test("two players build all four steps and only the summit can start or stop sno
   }
   for (const [n, cell] of [8, 9, 10, 6].entries())
     assert.equal(floorAt(t, { ...corner(cell), y: 0 }), n + 1);
-  assert.ok(!atSwitch(t, foot));
+  assert.ok(!atSwitch(foot));
   const summit = { ...foot, y: 5.66 };
-  assert.ok(atSwitch(t, summit));
+  assert.ok(atSwitch(summit));
   t = apply(t, "switch", 0, "a", summit);
   assert.equal(t.snow, true);
   assert.equal(apply(t, "switch", 0, "b", summit).snow, false);

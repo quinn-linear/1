@@ -458,7 +458,7 @@ function frame(ms) {
     let library = inLibrary(world.pos.x, world.pos.z);
     const building = world.tower.active();
     let heading = building
-      ? "❄ Snow Tower · " + world.tower.progress + "/4"
+      ? "❄ Snow Tower · " + (world.tower.snowing ? "Snow on" : "Snow off")
       : world.extras.playing()
         ? "Flag Rush"
         : world.extras.inside()
@@ -477,7 +477,7 @@ function frame(ms) {
         heading +
         "</strong><span>" +
         (building
-          ? "Build steps 1 → 2 → 3 → 4 on ❄. Jump up to press the switch."
+          ? "Build steps 1 → 2 → 3 under ❄. Jump into the snowflake to toggle snow."
           : world.extras.playing()
             ? "Choose 1, 2 or 3 · Map to leave"
             : world.extras.inside()
@@ -522,6 +522,7 @@ function frame(ms) {
                       ? "E　Launch check"
                       : "E　Face " + missions[target][0];
     if (matchMedia("(pointer:coarse)").matches) action = action.slice(2);
+    if (building) action = world.tower.jumpHint ?? action;
     if (call.textContent !== action) call.textContent = action;
   }
   requestAnimationFrame(frame);

@@ -5,6 +5,7 @@ import {
   heightAt,
   floorAt,
   atSwitch,
+  onCell,
   inZone,
   target,
   moveTower,
@@ -20,6 +21,9 @@ const palette = [
   "#f57abe",
   "#6be276",
   "#43e5ee",
+  "#ff713d",
+  "#c2f54c",
+  "#357bff",
 ];
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 function snowfall(scene) {
@@ -193,10 +197,11 @@ export function towerGame(scene, cam, players) {
   pen.fillText("Snow Tower", 60, 198);
   pen.font = "38px system-ui";
   pen.fillStyle = "#cddeff";
-  pen.fillText("Stack the cubes. Jump up.", 66, 292);
-  pen.fillText("Press the ceiling switch.", 66, 354);
-  for (let j = 0; j < 4; j++) {
-    pen.fillStyle = palette[[0, 1, 3, 4][j]];
+  pen.fillText("Stack three cubes under ❄.", 66, 292);
+  pen.fillText("Jump into the snowflake.", 66, 354);
+  const steps = [9, 10, target];
+  for (const [j, cell] of steps.entries()) {
+    pen.fillStyle = palette[[0, 1, 3][j]];
     for (let k = 0; k <= j; k++) {
       pen.beginPath();
       pen.roundRect(813 + j * 94, 322 - k * 89, 83, 81, 10);
@@ -212,8 +217,7 @@ export function towerGame(scene, cam, players) {
     nc.fillStyle = "#a4eaff";
     nc.textAlign = "center";
     nc.fillText(String(j + 1), 64, 96);
-    const cell = [8, 9, 10, 6][j],
-      step = corner(cell);
+    const step = corner(cell);
     const tag = make(
       new T.PlaneGeometry(0.58, 0.58),
       new T.MeshBasicMaterial({
@@ -300,11 +304,14 @@ export function towerGame(scene, cam, players) {
   group.add(ghost);
   const held = () =>
     players.tower.blocks.findIndex((b) => b.holder === players.self);
+  let jumpArmed = false;
+  let bumped = false;
+  let readyToJump = false;
   const active = () => inZone(pos);
   const toMove = (x = 0, y = 0) => {
     if (!active()) return null;
     const state = players.tower;
-    if (atSwitch(state, pos)) return { kind: "switch", index: 0 };
+    if (atSwitch(pos)) return { kind: "switch", index: 0 };
     ray.setFromCamera(new T.Vector2(x, y), cam);
     const carrying = held() >= 0;
     const hits = ray.intersectObjects(
@@ -331,10 +338,18 @@ export function towerGame(scene, cam, players) {
   function handleHit(x = 0, y = 0) {
     const m = toMove(x, y);
     if (!m) return false;
-    players.build(m.kind, m.index);
+    if (m.kind !== "switch" || !bumped) players.build(m.kind, m.index);
     return true;
   }
-  function frame(t, hidden) {
+  function frame(t, hidden, grounded) {
+    readyToJump =
+      grounded && onCell(pos, target, 0.07) && heightAt(players.tower, target) === 3;
+    if (grounded) {
+      jumpArmed = false;
+      bumped = false;
+    } else if (jumpArmed && !bumped && atSwitch(pos)) {
+      bumped = players.build("switch");
+    }
     const state = players.tower;
     snow(state.snow && !hidden, t, pos);
     group.visible = pos.x > 15 && pos.z < -6 && !hidden;
@@ -346,7 +361,7 @@ export function towerGame(scene, cam, players) {
     const top = heightAt(state, target);
     marker.position.y =
       top + 0.11 + (reduced.matches ? 0 : 0.035 * Math.sin(t * 3));
-    marker.visible = top < 4;
+    marker.visible = top < steps.length;
     for (const tag of group.children)
       if (tag.userData.step !== undefined) {
         const h = heightAt(state, tag.userData.step);
@@ -406,6 +421,9 @@ export function towerGame(scene, cam, players) {
   return {
     active,
     frame,
+    startJump() {
+      jumpArmed = true;
+    },
     use: handleHit,
     aimed: () => !!toMove(),
     action,
@@ -416,8 +434,14 @@ export function towerGame(scene, cam, players) {
     floor(x, z) {
       return floorAt(players.tower, { x, z, y: 0 });
     },
-    get progress() {
-      return heightAt(players.tower, target);
+    get jumpHint() {
+      if (bumped) return "❄ Switch pressed";
+      if (readyToJump && held() < 0 && !toMove())
+        return players.tower.snow ? "Jump to stop snow" : "Jump to make it snow";
+      return null;
+    },
+    get snowing() {
+      return players.tower.snow;
     },
   };
 }
