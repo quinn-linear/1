@@ -32,6 +32,9 @@ if film.owner and not members[film.owner] then film={revision=ms} end
 for _,b in ipairs(tower.blocks) do
   if b.holder~='' and not members[b.holder] then b.holder=''; tower.revision=tower.revision+1 end
 end
+local function inCinema(p)
+  return p.x < -21 and p.x > -39 and p.z > -21 and p.z < -7
+end
 local slot = 0
 if ARGV[2] ~= 'leave' then
   slot = room[id] and room[id].slot or 1
@@ -43,7 +46,7 @@ if ARGV[2] ~= 'leave' then
     if ARGV[5]=='stop' then party=0 end
   end
   local prior=room[id]
-  local seated=p.x < -21 and p.x > -39 and p.z > -21 and p.z < -7
+  local seated=inCinema(p)
   if prior and film.owner==prior.peer and (not seated or not p.presenting) then
     film={revision=ms}
   end
@@ -93,7 +96,10 @@ if ARGV[2] ~= 'leave' then
   if ARGV[3] ~= '' then
     local msg = cjson.decode(ARGV[3])
     for _,other in pairs(room) do
-      if other.peer == msg.to and other.voice and p.voice and (other.x-p.x)^2+(other.y-p.y)^2+(other.z-p.z)^2 < 81 then
+      local nearby=(other.x-p.x)^2+(other.y-p.y)^2+(other.z-p.z)^2 < 81
+      local screening=film.owner and (film.owner==p.peer or film.owner==other.peer)
+        and seated and inCinema(other)
+      if other.peer == msg.to and other.voice and p.voice and (nearby or screening) then
         other.mail = other.mail or {}
         other.mail[p.peer] = msg
       end

@@ -30,11 +30,11 @@ Joining a multiplayer room requests microphone access and immediately enables pr
 
 ## Live screen sharing
 
-Join multiplayer on the same deployment, open Map → Cinema and stand within 9 m of each other. Stop any film, press E, then choose Share a tab or window. Check the names and seat numbers before choosing a source. Use a trusted, access-controlled room for work: display names are not verified. Choose only the intended tab, hide private information and turn off notifications.
+Join multiplayer on the same deployment, open Map → Cinema, stop any film and press E → Share a tab or window. Choose Share video only or Share with tab audio. **Everyone in the cinema can watch from any seat, including people who enter later.** A live share stays on even when you are alone. Use a trusted room and hide private information before sharing.
 
-To test alone, choose Map → Cinema → E → Preview a tab or window (Share a tab or window in multiplayer) → Preview privately. The preview stays private until you explicitly share it. If you started solo on a hosted game, press E → Join multiplayer to stay in the cinema with your preview.
+Preview privately stays on your device. To go live from a preview, press E → Share with everyone in the cinema. If you started in solo mode, join multiplayer from the cinema first. Private previews are video-only.
 
-Sharing uses the existing WebRTC connections, not a broadcast or an upload. Choose Share with tab audio, then select a browser tab and check the browser’s audio option. If the source or browser does not offer sound, the share stays video-only. The presenter hears the original tab, not an echo. Viewers can mute locally. The nearby mic is separate. Press X, use the browser’s Stop sharing control or leave the cinema to stop. For a late arrival, open the same multiplayer link on both devices and go to Map → Cinema. Stand within 9 m. On the presenting device, press E → Share with the viewer’s name and seat. Refresh viewers if the menu was already open. You can add a viewer to a running share or private preview without picking the screen again. Private previews are video-only. Leaving or moving out of range removes access. Desktop screen capture requires HTTPS or localhost. The browser may mute your mic when Orbit is in a background tab; keep it visible side by side for voice.
+For sound, choose a browser tab and enable tab audio in the picker. Viewers can mute locally. The microphone still fades out at 9 m. Leaving the cinema stops receiving the share. As presenter, press X, use the browser’s Stop sharing control or leave the cinema to end it for everyone. Desktop capture requires HTTPS or localhost.
 
 ## DJ console
 

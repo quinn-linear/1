@@ -158,35 +158,23 @@ export function cinemaPlayer(screen, crew, pos) {
     if (state.owner || share.active) {
       if (share.failed) add("Retry screen playback", share.retry);
       if (share.active) {
-        const viewers = share.invites;
-        const media = share.hasTabAudio ? "screen and tab audio" : "screen";
-        for (const viewer of viewers) {
-          actions.push([`Share with ${viewer.name} · Seat ${viewer.slot}`, () => {
-            if (revision !== state.revision || !share.allow(viewer, revision)) {
-              menu(show, panel, leave, joinRoom);
-              panel.querySelector("#hint").textContent = "The audience changed. Check the current viewers.";
-              return;
-            }
-            leave();
-          }]);
-        }
         if (!crew.online && joinRoom) actions.push(["Join multiplayer…", joinRoom]);
-        if (crew.online) actions.push(["Refresh viewers", () => menu(show, panel, leave, joinRoom)]);
+        if (crew.online && share.privateTest)
+          add("Share with everyone in the cinema", () => share.publish(revision));
         actions.push([share.privateTest ? "Stop preview" : "Stop sharing", () => { share.stop(); leave(); }]);
-        const instructions = viewers.length
-          ? `Choose who can see your ${media}. Verify the name and seat first. Names are self-chosen.`
+        const instructions = !share.privateTest
+          ? "Everyone in the cinema can watch, including anyone who enters later. Press X or leave the cinema to stop."
           : crew.online
-            ? "Have your teammate open Map → Cinema on the same multiplayer link, stand within 9 m, then refresh viewers."
+            ? "Only you can see this preview. Sharing it will show it to everyone in the cinema, including anyone who enters later."
             : joinRoom
-              ? "Join multiplayer to invite someone without ending your preview."
-              : "Use the same hosted multiplayer link on both devices to share.";
-        show("Screen 01", share.privateTest ? "Private preview" : "Sharing your screen",
-          (share.privateTest ? "Only you can see this preview. " : "") + instructions, actions);
+              ? "Only you can see this preview. Join multiplayer to share with the cinema."
+              : "Only you can see this preview. Use the same hosted multiplayer link on both devices to share.";
+        show("Screen 01", share.privateTest ? "Private preview" : "Sharing with the cinema", instructions, actions);
       } else {
         if (share.audio) add(share.muted ? "Listen on this device" : "Mute on this device", share.toggleAudio);
         actions.push(["Return to cinema", leave]);
         show("Screen 01  /  Live", "Live screen share",
-          share.visible ? "Use your mic to talk with the presenter." : "Stand within 9 m and ask the presenter to press E and choose your name.", actions);
+          share.visible ? "Use your mic to talk with the presenter." : "Connecting to the live screen. Stay in the cinema to watch.", actions);
       }
       return;
     }
@@ -251,11 +239,10 @@ export function cinemaPlayer(screen, crew, pos) {
     },
     get hint() {
       if (share.failed) return "Retry screen playback";
-      if (share.active && share.invites.length) return "Add a viewer";
       if (share.privateTest) return "Private preview · X to stop";
       if (share.active) return "Sharing · X to stop";
       if (share.audio && share.muted) return "Listen · Screen share";
-      if (state.owner) return share.visible ? "Live screen share" : "Waiting for presenter";
+      if (state.owner) return share.visible ? "Live screen share" : "Connecting to screen…";
       if (problem) return problem;
       if (local) return "Film controls";
       if (!films[state.index]) return "Now showing";

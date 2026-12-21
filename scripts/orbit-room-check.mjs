@@ -68,6 +68,16 @@ try {
   assert.equal(share.film.owner, share.peer);
   const busy = await screen(accepted[1], "play", share.film.revision, 1);
   assert.equal(busy.film.owner, share.peer);
+  const host = { ...seat, voice: true, presenting: true };
+  const far = { x: -38, z: -20, voice: true };
+  const viewer = await read(accepted[1], far);
+  const signal = (to) => ({ to, type: "offer", nonce: "0123456789abcdef", sdp: "test" });
+  await read(accepted[0], { ...host, signal: signal(viewer.peer) });
+  assert.equal((await read(accepted[1], far)).messages[0]?.from, share.peer);
+  await read(accepted[1], { ...far, signal: signal(share.peer) });
+  assert.equal((await read(accepted[0], host)).messages[0]?.from, viewer.peer);
+  await read(accepted[1], { ...far, z: -6, signal: signal(share.peer) });
+  assert.deepEqual((await read(accepted[0], host)).messages, []);
   assert.equal((await read(accepted[0], { ...seat, presenting: false })).film.owner, undefined);
   const arcade = { x: 0, z: -27 };
   const { ms } = await read(accepted[0], arcade);
