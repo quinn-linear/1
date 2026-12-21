@@ -1,5 +1,5 @@
 import { inLibrary, readBook } from "./library.js";
-import { inCinema, programme } from "./cinema.js";
+import { inCinema } from "./cinema.js";
 import { missions, lab } from "./labs.js";
 import { club } from "./club.js";
 import { arena } from "./world.js";
@@ -89,6 +89,13 @@ function map() {
         : []),
       ["◉   Central orb", () => visit(0)],
       ["♫   DJ console", () => visit(11)],
+      [
+        music.effectsOn ? "Mute ambience & slide sounds" : "Enable ambience & slide sounds",
+        () => {
+          music.effects(!music.effectsOn);
+          leave();
+        },
+      ],
       ["⚑   Flag Rush", () => visit(12)],
       ["❄   Library · Snow Tower", () => visit(14)],
       ["✧   Orbit (26) canopy", () => visit(9)],
@@ -201,7 +208,7 @@ function interact() {
   if (inLibrary(world.pos.x, world.pos.z))
     return readBook(show, panel, world.volume());
   if (inCinema(world.pos.x, world.pos.z))
-    return programme(show, panel, world, leave);
+    return world.cinema.menu(show, panel, leave);
   if (near >= 0) begin(near);
   else if (done.size === 8) begin(8);
   else navigate(target);
@@ -386,6 +393,7 @@ function lobby() {
             return;
           }
           started = true;
+          music.start();
           leave();
         },
         true,
@@ -408,6 +416,7 @@ function lobby() {
 }
 function start(sound) {
   started = true;
+  music.start();
   if (sound) music();
   visit(0);
 }
@@ -424,7 +433,11 @@ show(
       () => start(true),
       !hosted,
     ],
-    [hosted ? "Play solo" : "Enter quietly", () => start(false)],
+    [hosted ? "Play solo" : "Enter with ambience", () => start(false)],
+    ...(hosted ? [] : [["Enter quietly", () => {
+      music.effects(false);
+      start(false);
+    }]]),
   ],
   false,
 );
@@ -432,7 +445,7 @@ let last = 0,
   frozen = false;
 addEventListener("resize", () => (frozen = false));
 function frame(ms) {
-  if (panel.open && (frozen || panel.classList.contains("screening"))) {
+  if (panel.open && frozen && !inCinema(world.pos.x, world.pos.z)) {
     last = 0;
     requestAnimationFrame(frame);
     return;
@@ -449,6 +462,7 @@ function frame(ms) {
     music.pulse(),
     music.time(),
   );
+  music.ride(world.slide.active);
   if (started && !world.slide.active) {
     if (done.has(target) && done.size < 8)
       target = world.gates.findIndex((_, i) => !done.has(i));
@@ -515,7 +529,7 @@ function frame(ms) {
               : library
                 ? "E　Read books"
                 : cinema
-                  ? "E　Now showing"
+                  ? "E　" + world.cinema.hint
                   : near >= 0
                     ? "E　" +
                       (done.has(near) ? "Replay " : "Open ") +

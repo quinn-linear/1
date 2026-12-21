@@ -6,7 +6,9 @@ WASD moves, Shift boosts, Space jumps, move the mouse or use arrow keys to look 
 
 On touch screens, steer with the left stick, drag to look and tap ↑ to jump. The map links to the central orb, observation deck and Sun Engine. Tap a card and then its destination instead of dragging on mobile. Music starts only on request.
 
-Cinema: extract the package and run python3 launch.py (Windows: py launch.py) from the extracted folder. This starts a loopback-only server for Orbit.html and opens the game. Keep it running until finished; Ctrl+C stops it. Alternatively serve Orbit.html from an HTTP(S) static site. Select Map → Cinema → Now showing. YouTube requires internet access and embedding permission. Opening the HTML directly still supports the rest of the game.
+Cinema: Map → Cinema → E opens the programme. Choose a film and walk or look around while it plays on Screen 01. Press E again for sound and playback controls. YouTube starts muted; choose Listen on this device for audio. On the same multiplayer deployment, anyone in the cinema can choose, pause, resume or stop the shared film. Entering late follows the room clock. Leaving the cinema stops playback on your device, not for other viewers. Individual buffering, ads and browser playback restrictions can affect timing.
+
+YouTube requires internet and HTTP(S). For the standalone game, run python3 launch.py (Windows: py launch.py) and keep it running, or serve Orbit.html from a static site. Local videos play on the same screen in solo mode only and never leave your device.
 
 Library: Map → Library, then E to browse or aim at a book cover and press E to open it. Reading notes work offline. Original posts require internet.
 
@@ -16,6 +18,8 @@ The repository production build generates public/orbit.html from the same standa
 
 Choose Map → Observation deck and walk straight into the illuminated tube at the space window. The ten-second ride steers automatically and returns through the roof. Walk forward again to replay.
 
+The main rooms have a soft ventilation hum when music is off. The slide has its own stereo effects, even with music playing. Use Map → Mute ambience & slide sounds to silence both locally without affecting music or voice. In the standalone game, Enter quietly starts with these sounds off.
+
 ## Multiplayer on Vercel
 
 Connect Upstash Redis to the project for Preview and/or Production and redeploy. The server reads KV_REST_API_URL and KV_REST_API_TOKEN (or UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN). Never put these in the client. Use the same deployment link, open /orbit.html, choose Multiplayer and enter a display name. Anyone with access to that deployment can join. Map → Leave multiplayer keeps your local progress. Standalone files remain solo.
@@ -23,6 +27,12 @@ Connect Upstash Redis to the project for Preview and/or Production and redeploy.
 Each active tab sends its display name and pose to /api/orbit about six times a second. Each request runs one atomic Redis script. Eight tabs can generate about 50 requests per second; check provider usage before long sessions. Slots expire after 15 seconds without updates. Mission progress stays local.
 
 Joining a multiplayer room requests microphone access and immediately enables proximity voice when allowed, including previously granted access. Declining does not block play. Press V or tap the mic button to mute or unmute. Muting, hiding the tab, losing the room or leaving stops capture. Voice is full volume within 2 m and fades out by 9 m. Players in range exchange temporary WebRTC connection descriptions through Redis, not recorded audio. Direct connections can expose network addresses to peers. Direct voice uses Google and Cloudflare STUN. For restricted networks, configure TURN_KEY_ID and TURN_KEY_API_TOKEN only on a protected Vercel Preview and redeploy. The room requests temporary Cloudflare TURN access after admission. Keep deployment protection on and monitor relay usage. Without configuration, voice remains direct only. Use HTTPS or localhost. Music is controlled separately. It fades to 15% of peak gain by 16 m from the orb and goes silent inside the library and cinema.
+
+## Live screen sharing
+
+Join multiplayer on the same deployment, open Map → Cinema and stand within 9 m of each other. Stop any film, press E, then choose Share a tab or window. Check the names and seat numbers before choosing a source. Use a trusted, access-controlled room for work: display names are not verified. Choose only the intended tab, hide private information and turn off notifications.
+
+Sharing uses the existing WebRTC connections, not a broadcast or an upload. The picker requests video only. Use the nearby mic separately. Press X, use the browser’s Stop sharing control or leave the cinema to stop. People who arrive late, leave the room or move out of range need a new share. Desktop screen capture requires HTTPS or localhost. The browser may mute your mic when Orbit is in a background tab; keep it visible side by side for voice.
 
 ## DJ console
 

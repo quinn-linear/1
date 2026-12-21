@@ -89,102 +89,40 @@ export function cinema(box, panel, walls, craft) {
   );
   let map = new T.CanvasTexture(card);
   map.colorSpace = T.SRGBColorSpace;
-  panel(-38.9, 4.82, -14, 12.95, 7.28, Math.PI / 2, map);
+  panel(-38.9, 4.82, -14, 12.95, 7.28, Math.PI / 2, map).name = "Screen 01";
   box(-39.1, 4.82, -14, 0.3, 7.55, 13.23, "#aea3dc");
   walls.push([-40, -38.6, -21, -7]);
 }
-const films = [
-  ["Intro to Linear", "9Q5BoiIFBiY"],
-  ["Karri’s keynote", "OrNyBV2QYpE"],
-  ["Tuomas · Workbench demo", "jz7MzmzaiFQ"],
-  ["Maciek · Review Agent demo", "diph20FFHxo"],
-];
-export function programme(show, panel, world, leave) {
-  function play([name, id], file) {
-    if (!file && location.protocol === "file:") {
-      show(
-        "Orbit Cinema",
-        "Start the local cinema",
-        "YouTube needs a web address. Extract the cinema package and run <b>python3 launch.py</b> (Windows: <b>py launch.py</b>). Choose Cinema in the browser it opens.",
-        [["Back to films", menu]],
-      );
-      return;
-    }
-    // Room gain already silences the soundtrack without changing personal mute.
-    panel.className = "screening";
-    panel.innerHTML =
-      '<div class="projection"><iframe allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><nav><button id=films>‹ Films</button><button id=stop>Leave seat</button></nav>';
-    let player = panel.querySelector("iframe");
-    if (file) {
-      const video = document.createElement("video");
-      video.controls = true;
-      video.playsInline = true;
-      video.autoplay = true;
-      player.replaceWith(video);
-      player = video;
-    }
-    player.title = name;
-    player.src = file
-      ? URL.createObjectURL(file)
-      : "https://www.youtube-nocookie.com/embed/" +
-        id +
-        "?playsinline=1&autoplay=1&origin=" +
-        encodeURIComponent(location.origin);
-    let stop = world.project(panel.querySelector(".projection"));
-    function end() {
-      if (file) {
-        player.pause();
-        URL.revokeObjectURL(player.src);
-      }
-      player.remove();
-      stop();
-      panel.oncancel = cancel;
-    }
-    let cancel = panel.oncancel;
-    panel.oncancel = (e) => {
-      e.preventDefault();
-      end();
-      leave();
-    };
-    panel.querySelector("#stop").onclick = () => {
-      end();
-      leave();
-    };
-    panel.querySelector("#films").onclick = () => {
-      end();
-      menu();
-    };
-    panel.querySelector("#stop").focus();
+// YouTube frames cannot be sampled as WebGL textures. Leave a depth-tested
+// opening in the canvas so seats, players and the screen bezel stay in front.
+export function projector(scene, camera, canvas) {
+  const screen = scene.getObjectByName("Screen 01");
+  const poster = screen.material;
+  const aperture = new T.ShaderMaterial({
+    blending: T.NoBlending,
+    vertexShader: `void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `void main(){gl_FragColor=vec4(0.);}`,
+  });
+  const surface = document.createElement("div");
+  surface.className = "projection";
+  canvas.before(surface);
+  const transform = new T.Matrix4();
+  const { width, height } = screen.geometry.parameters;
+  // Map CSS pixels to the screen's local coordinates, then through the same
+  // camera and homogeneous perspective divide as the physical screen.
+  const pixels = new T.Matrix4().makeScale(width / 1280, -height / 720, 1);
+  pixels.setPosition(-width / 2, height / 2, 0);
+  function project() {
+    const w = innerWidth / 2, h = innerHeight / 2;
+    transform.set(w, 0, 0, w, 0, -h, 0, h, 0, 0, 0, 0, 0, 0, 0, 1);
+    transform.multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse)
+      .multiply(screen.matrixWorld).multiply(pixels);
+    // CSS requires an invertible 4x4 transform even for a flat z=0 plane.
+    transform.elements[10] = 1;
+    surface.style.transform = `matrix3d(${transform.elements.join(",")})`;
   }
-  function menu() {
-    show(
-      "Screen 01  /  Orbit Cinema",
-      "Now showing",
-      "Streaming requires internet. Local videos stay on your device.",
-      [
-        ...films.map((f) => ["▶  " + f[0], () => play(f)]),
-        [
-          "Play a local video…",
-          () => {
-            let input = document.createElement("input");
-            input.type = "file";
-            input.accept = "video/*";
-            input.onchange = () => {
-              let f = input.files[0];
-              if (f) play([f.name], f);
-            };
-            input.click();
-          },
-        ],
-      ],
-    );
-    panel.className = "films";
-    panel.querySelectorAll("section button").forEach(
-      (b) =>
-        (b.onpointerenter = (e) => {
-          if (e.pointerType === "mouse") b.focus({ preventScroll: true });
-        }),
-    );
-  }
-  menu();
+  return { surface, project, display(on) {
+    screen.material = on ? aperture : poster;
+    surface.hidden = !on;
+  } };
 }

@@ -1,5 +1,7 @@
 import { musicGain } from "./distance.js";
+import { roomTone, soundscape } from "./soundscape.js";
 export function club(button, progress, position = { x: 0, z: 0 }) {
+  let effects, enabled = true, playing = false, riding = false;
   let gain,
     volume,
     party = 0,
@@ -26,6 +28,7 @@ export function club(button, progress, position = { x: 0, z: 0 }) {
     count = 0;
   function init() {
     ctx = new AudioContext();
+    if (ctx.createStereoPanner) effects = soundscape(ctx);
     bus = ctx.createDynamicsCompressor();
     bus.threshold.value = -16;
     bus.ratio.value = 5;
@@ -113,7 +116,9 @@ export function club(button, progress, position = { x: 0, z: 0 }) {
   }
   setInterval(() => {
     if (ctx?.state !== "running") return;
-    const level = audible() ? musicGain(position) : 0;
+    const level = audible() ? musicGain(position) * (riding && enabled ? 0.35 : 1) : 0;
+    effects?.ambience(playing && enabled && !document.hidden &&
+      roomTone(position, audible(), riding));
     if (level !== volume) {
       volume = level;
       gain.gain.setTargetAtTime(level, ctx.currentTime, 0.06);
@@ -136,8 +141,15 @@ export function club(button, progress, position = { x: 0, z: 0 }) {
     }
   }, 40);
   function unlock() {
+    if (!window.AudioContext) return;
     if (!ctx) {
-      init();
+      try {
+        init();
+      } catch {
+        ctx?.close().catch(() => {});
+        ctx = undefined;
+        return;
+      }
       ctx.onstatechange = display;
     }
     if (ctx.state !== "running") ctx.resume().catch(display);
@@ -152,6 +164,33 @@ export function club(button, progress, position = { x: 0, z: 0 }) {
     display();
   }
   toggle.unlock = unlock;
+  toggle.start = () => {
+    playing = true;
+    unlock();
+  };
+  toggle.effects = (on) => {
+    enabled = on;
+    if (on) unlock();
+    else {
+      effects?.ambience(false);
+      effects?.stop();
+    }
+  };
+  Object.defineProperty(toggle, "effectsOn", { get: () => enabled });
+  toggle.ride = (active) => {
+    if (riding === active) return;
+    riding = active;
+    if (active && enabled && !document.hidden && ctx?.state === "running") {
+      effects?.ambience(false);
+      effects?.launch();
+    }
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      effects?.ambience(false);
+      effects?.stop();
+    }
+  });
   toggle.sync = (stamp, seconds) => {
     if (stamp === party) {
       if (party && Math.abs(elapsed() - seconds) > 0.22) {

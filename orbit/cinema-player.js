@@ -1,0 +1,234 @@
+import films from "./films.json" with { type: "json" };
+import { inTheatre, screenShare } from "./screen-share.js";
+
+let api;
+function youtube() {
+  if (window.YT?.Player) return Promise.resolve(window.YT);
+  if (!api) api = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://www.youtube.com/iframe_api";
+    window.onYouTubeIframeAPIReady = () => resolve(window.YT);
+    script.onerror = () => {
+      api = null;
+      script.remove();
+      reject(new Error("YouTube unavailable"));
+    };
+    document.head.append(script);
+  });
+  return api;
+}
+
+export function cinemaPlayer(screen, crew, pos) {
+  let state = { revision: 0 }, skew = 0, showing, player, local;
+  let muted = true, ready = false, problem = "", checkAt = 0;
+  const inside = () => inTheatre(pos);
+  const share = screenShare(crew, pos, screen);
+  const now = () => performance.now() + skew;
+  const seconds = () => Math.max(0, (state.offset + (state.start == null ? 0 : now() - state.start)) / 1000);
+
+  function clear() {
+    showing = undefined;
+    ready = false;
+    problem = "";
+    player?.destroy();
+    player = null;
+    if (local) {
+      local.pause();
+      URL.revokeObjectURL(local.src);
+      local = null;
+    }
+    screen.surface.replaceChildren();
+    screen.display(false);
+  }
+  function reset() {
+    share.stop();
+    share.sync(null);
+    clear();
+    state = { revision: 0 };
+    muted = true;
+    skew = 0;
+  }
+  function command(action, index) {
+    if (crew.online) {
+      crew.screen({ action, index, revision: state.revision });
+      return;
+    }
+    if (action === "stop") return reset();
+    if (action === "play") {
+      clear();
+      state = { index, start: now(), offset: 0 };
+    } else if (action === "pause") {
+      state.offset = seconds() * 1000;
+      state.start = null;
+    } else state.start = now();
+    checkAt = 0;
+  }
+  function follow() {
+    if (!ready || !player) return;
+    const paused = state.start == null;
+    const time = seconds();
+    const status = player.getPlayerState();
+    if (status === 3) return; // Don't restart a buffering stream on every pulse.
+    if (Math.abs(player.getCurrentTime() - time) > 1.25)
+      player.seekTo(time, true);
+    if (paused && status !== 2) player.pauseVideo();
+    if (!paused && status !== 1) player.playVideo();
+  }
+  async function stream(index) {
+    const mount = document.createElement("div");
+    screen.surface.replaceChildren(mount);
+    showing = index;
+    const [title, videoId] = films[index];
+    try {
+      const YT = await youtube();
+      if (!mount.isConnected) return;
+      player = new YT.Player(mount, {
+        host: "https://www.youtube-nocookie.com",
+        width: 1280, height: 720, videoId,
+        playerVars: { playsinline: 1, controls: 0, disablekb: 1, origin: location.origin,
+          start: Math.floor(seconds()) },
+        events: {
+          onReady({ target }) {
+            if (player !== target) return;
+            target.getIframe().title = title;
+            if (muted) target.mute();
+            ready = true;
+            follow();
+            screen.display(true);
+          },
+          onStateChange({ target, data }) {
+            if (target === player && data === 0 && state.start != null) command("stop");
+          },
+          onAutoplayBlocked({ target }) {
+            if (target === player) problem = "Press E to join playback";
+          },
+          onError({ target }) {
+            if (target !== player) return;
+            ready = false;
+            screen.display(false);
+            problem = "Film unavailable · Choose another";
+          },
+        },
+      });
+    } catch {
+      if (mount.isConnected) problem = "YouTube unavailable · Retry";
+    }
+  }
+  function filePicker(leave) {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "video/*";
+    input.onchange = () => {
+      const file = input.files[0];
+      if (!file || !inside() || crew.online) return;
+      reset();
+      const video = document.createElement("video");
+      local = video;
+      video.playsInline = true;
+      video.src = URL.createObjectURL(file);
+      video.onended = () => { if (local === video) reset(); };
+      video.onerror = () => {
+        if (local === video) problem = "Cannot play this file";
+      };
+      screen.surface.append(video);
+      screen.display(true);
+      video.play().catch(() => {});
+      leave();
+    };
+    input.click();
+  }
+  function menu(show, panel, leave) {
+    const revision = state.revision;
+    const actions = [];
+    const shared = crew.online ? " for everyone" : "";
+    const add = (label, fn) => actions.push([label, () => {
+      // A different viewer may have changed the programme while this menu was open.
+      if (revision !== state.revision) return menu(show, panel, leave);
+      fn();
+      leave();
+    }]);
+    if (state.owner || share.active) {
+      show("Screen 01  /  Live", share.active ? "Sharing your screen" : "Live screen share",
+        share.active ? "Press X or stop below to end the broadcast." :
+        share.visible ? "Use your mic to talk with the presenter." : "Ask the presenter to restart sharing to include you.",
+        share.active ? [["Stop sharing", () => { share.stop(); leave(); }]] : [["Return to cinema", leave]]);
+      return;
+    }
+    if (crew.online && !films[state.index])
+      actions.push(["Share a tab or window…", () => share.confirm(show, panel, leave, state.revision)]);
+    if (local) {
+      const video = local;
+      add(video.paused ? "Resume" : "Pause", () => video.paused ? video.play().catch(() => {}) : video.pause());
+      add(video.muted ? "Unmute" : "Mute", () => { video.muted = !video.muted; });
+      add("Stop", reset);
+    } else if (films[state.index]) {
+      if (ready) add(muted ? "Listen on this device" : "Mute on this device", () => {
+        if (!player || !ready) return;
+        muted = !muted;
+        if (muted) player.mute();
+        else player.unMute();
+        problem = "";
+        follow();
+      });
+      if (problem) add("Retry on this device", () => {
+        if (ready) {
+          problem = "";
+          follow();
+        } else clear();
+      });
+      const paused = state.start == null;
+      add((paused ? "Resume" : "Pause") + shared, () => command(paused ? "resume" : "pause"));
+      add("Stop" + shared, () => command("stop"));
+    }
+    if (location.protocol !== "file:") {
+      films.forEach(([name], i) => add("▶  " + name, () => command("play", i)));
+    }
+    if (!crew.online) actions.push(["Play a local video…", () => filePicker(leave)]);
+    show("Screen 01  /  Orbit Cinema", films[state.index]?.[0] ?? "Now showing",
+      location.protocol === "file:" ? "Use a local video, or run python3 launch.py to stream YouTube films." :
+      crew.online ? "Choose, pause or stop a film for everyone. Sound is personal." :
+      "Streaming requires internet. Local videos stay on your device.", actions);
+    panel.className = "films";
+  }
+  reset();
+  return {
+    menu, reset,
+    get presenting() { return share.active; },
+    updateShare: share.update,
+    sync(film, ms, command) {
+      share.sync(film?.owner, command);
+      skew = ms - performance.now();
+      if (!film || film.revision === state.revision) return;
+      if (film.index !== state.index || film.owner !== state.owner) clear();
+      state = film;
+      if (ready) follow();
+      checkAt = performance.now() + 1000;
+    },
+    get hint() {
+      if (share.active) return "Sharing · X to stop";
+      if (state.owner) return share.visible ? "Live screen share" : "Private screen share";
+      if (problem) return problem;
+      if (local) return "Film controls";
+      if (!films[state.index]) return "Now showing";
+      if (!ready) return "Loading film…";
+      if (state.start == null) return "Film paused · Controls";
+      return muted ? "Listen · Film controls" : "Film controls";
+    },
+    frame() {
+      if (!inside()) {
+        if (share.active || share.visible) share.stop();
+        if (showing != null || local) {
+          if (crew.online) clear();
+          else reset();
+        }
+        return;
+      }
+      if (films[state.index] && showing !== state.index) stream(state.index);
+      if (ready || local || share.visible) screen.project();
+      if (ready && performance.now() >= checkAt) {
+        checkAt = performance.now() + 1000;
+        follow();
+      }
+    },
+  };
+}

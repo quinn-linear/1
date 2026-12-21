@@ -6,6 +6,7 @@ import {
   type Tower,
 } from "../../../lib/orbit-tower.ts";
 import { createHash } from "node:crypto";
+import films from "../../../../orbit/films.json";
 
 // One atomic read/modify/write, even across concurrent Vercel instances.
 // Only the hash of a tab's private random key is stored; neither leaves the server in snapshots.
@@ -16,6 +17,7 @@ local ms = now*1000 + math.floor(tonumber(clock[2])/1000)
 local party = 0
 local snapshot = cjson.decode(redis.call('GET',KEYS[1]) or '{}')
 local room = snapshot.players or {}
+local film = snapshot.film or {revision=0}
 local tower = snapshot.tower or cjson.decode(ARGV[8])
 local id = ARGV[1]
 local used = {}
@@ -23,9 +25,10 @@ for key,p in pairs(room) do
   if p.expires <= now or (key == id and ARGV[2] == 'leave') then room[key] = nil
   else used[p.slot] = true; party = p.party or 0 end
 end
-if not next(room) then tower=cjson.decode(ARGV[8]) end
+if not next(room) then tower=cjson.decode(ARGV[8]); film={revision=0} end
 local members={}
 for _,user in pairs(room) do members[user.peer]=true end
+if film.owner and not members[film.owner] then film={revision=ms} end
 for _,b in ipairs(tower.blocks) do
   if b.holder~='' and not members[b.holder] then b.holder=''; tower.revision=tower.revision+1 end
 end
@@ -40,6 +43,32 @@ if ARGV[2] ~= 'leave' then
     if ARGV[5]=='stop' then party=0 end
   end
   local prior=room[id]
+  local seated=p.x < -21 and p.x > -39 and p.z > -21 and p.z < -7
+  if prior and film.owner==prior.peer and (not seated or not p.presenting) then
+    film={revision=ms}
+  end
+  local presenting=p.presenting
+  p.presenting=nil
+  -- A command applies once, against the screening the viewer actually saw.
+  if prior and ARGV[10]~='' and seated and not film.owner then
+    local cmd=cjson.decode(ARGV[10])
+    if cmd.revision==film.revision and ms>film.revision then
+      if cmd.action=='share' and not film.index and p.voice and presenting then
+        film={owner=prior.peer,revision=ms}
+      elseif cmd.action=='play' then
+        film={index=cmd.index,revision=ms,offset=0,start=ms}
+      elseif film.index and cmd.action=='stop' then
+        film={revision=ms}
+      elseif film.index and cmd.action=='pause' and film.start then
+        film.offset=film.offset+ms-film.start
+        film.start=nil
+        film.revision=ms
+      elseif film.index and cmd.action=='resume' and not film.start then
+        film.start=ms
+        film.revision=ms
+      end
+    end
+  end
   if prior and ARGV[9]~='' then
     local change=cjson.decode(ARGV[9])
     if change.revision==tower.revision+1 then tower=change end
@@ -88,13 +117,13 @@ if room[id] and room[id].mail then
   room[id].mail = nil
 end
 for _,p in pairs(room) do p.party=party end
-redis.call('SET',KEYS[1],cjson.encode({players=room,tower=tower}),'EX',16)
+redis.call('SET',KEYS[1],cjson.encode({players=room,tower=tower,film=film}),'EX',16)
 local players = {}
 for key,p in pairs(room) do
   if key ~= id then p.expires = nil; p.mail = nil; table.insert(players,p) end
 end
 local me=room[id] or {}
-return cjson.encode({tower=tower,me={points=me.points,voted=me.voted},party=party,ms=ms,slot=slot,players=players,messages=messages,relay=relay,peer=string.sub(id,1,24)})`;
+return cjson.encode({tower=tower,film=film,me={points=me.points,voted=me.voted},party=party,ms=ms,slot=slot,players=players,messages=messages,relay=relay,peer=string.sub(id,1,24)})`;
 
 export async function POST(request: Request) {
   const fail = (status: number) => new Response(null, { status });
@@ -110,6 +139,12 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   if (!body || typeof body.key !== "string" || !/^[a-f0-9]{32}$/.test(body.key))
     return fail(400);
+  const film = body.film;
+  if (film != null && (
+    !Number.isSafeInteger(film.revision) || film.revision < 0 ||
+    !["play", "pause", "resume", "stop", "share"].includes(film.action) ||
+    (film.action === "play" && (!Number.isInteger(film.index) || film.index < 0 || film.index >= films.length))
+  )) return fail(400);
   const { name, x, y, z, yaw, air, signal } = body;
   if (
     signal &&
@@ -159,6 +194,7 @@ export async function POST(request: Request) {
         yaw,
         air,
         voice: body.voice === true,
+        presenting: body.presenting === true,
       });
   try {
     // Compute moves from trusted state only. The Lua commit checks the snapshot revision.
@@ -219,6 +255,11 @@ export async function POST(request: Request) {
         Number.isInteger(body.guess?.choice) ? body.guess.choice : -1,
         JSON.stringify(startTower()),
         change ? JSON.stringify(change) : "",
+        film ? JSON.stringify({
+          action: film.action,
+          revision: film.revision,
+          index: film.action === "play" ? film.index : undefined,
+        }) : "",
       ]),
       signal: AbortSignal.timeout(3500),
     });

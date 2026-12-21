@@ -195,7 +195,8 @@ export function crew(scene, pose) {
     self = "solo",
     builders = [];
   let session = null,
-    music;
+    music,
+    cinema;
   function syncMusic(value) {
     music = value;
   }
@@ -214,6 +215,8 @@ export function crew(scene, pose) {
               key: s.key,
               name: s.name,
               dj,
+              film: s.film,
+              presenting: cinema?.presenting === true,
               build: s.build?.move,
               relay: !s.ready,
               guess: flags.packet(),
@@ -235,6 +238,7 @@ export function crew(scene, pose) {
     flags.reset();
     if (s) {
       music?.sync(0, 0);
+      cinema?.reset();
       clearTimeout(s.timer);
       send(s, true).catch(() => {});
     }
@@ -246,6 +250,7 @@ export function crew(scene, pose) {
     const at = performance.now();
     try {
       const command = s.dj,
+        filmCommand = s.film,
         build = s.build;
       const response = await send(s, false, command);
       if (session !== s) return;
@@ -266,12 +271,14 @@ export function crew(scene, pose) {
         messages,
         iceServers,
         party,
+        film,
         ms,
         me,
         tower: snapshot,
       } = await response.json();
       if (session !== s) return;
       if (command === s.dj) s.dj = null;
+      if (filmCommand === s.film) s.film = null;
       if (s.build === build) s.build = null;
       tower = snapshot;
       self = peer;
@@ -283,6 +290,7 @@ export function crew(scene, pose) {
         slot,
         ...me,
       });
+      cinema?.sync(film, ms + (now - at) / 2, filmCommand);
       music?.sync(party, (ms - party + (now - at) / 2) / 1000);
       if (!s.ready) {
         voice.configure(iceServers);
@@ -308,6 +316,7 @@ export function crew(scene, pose) {
       badge.textContent = `${s.name}  ·  ${players.length + 1}/8 online`;
       s.errors = 0;
       voice.update(peer, players, messages, pose());
+      cinema?.updateShare();
     } catch {
       if (session !== s) return;
       if (!s.ready) {
@@ -315,6 +324,8 @@ export function crew(scene, pose) {
         return "Could not join · Try again";
       }
       clear();
+      cinema?.reset();
+      s.film = null;
       voice.reset();
       badge.textContent = "Reconnecting…";
       delay = Math.min(5000, 500 * 2 ** Math.min(4, s.errors++));
@@ -350,6 +361,14 @@ export function crew(scene, pose) {
       return true;
     },
     syncMusic,
+    shareVideo: voice.shareVideo,
+    videoFrom: voice.videoFrom,
+    connectCinema(screen) {
+      cinema = screen;
+    },
+    screen(command) {
+      if (session?.ready) session.film = command;
+    },
     dj() {
       music.unlock();
       if (session) session.dj = music.active ? "stop" : "start";
