@@ -15,7 +15,7 @@ export function startTower(): Tower {
   return {
     revision: 0,
     snow: false,
-    blocks: [0, 1, 2, 3, 5, 7, 8, 9, 10, 15].map((cell) => ({
+    blocks: [0, 1, 2, 3, 5, 7, 8, 9, 10, 15, 11, 12, 14].map((cell) => ({
       cell,
       level: 1,
       holder: "",

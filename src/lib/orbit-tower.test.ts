@@ -23,6 +23,22 @@ function apply(
   assert.ok(next, `${kind} ${index}`);
   return next;
 }
+test("all 13 cubes start loose and the three extras can fill the snowflake", () => {
+  const initial = startTower();
+  assert.equal(initial.blocks.length, 13);
+  assert.equal(new Set(initial.blocks.map((b) => b.cell)).size, 13);
+  assert.equal(heightAt(initial, target), 0);
+  for (const [i, block] of initial.blocks.entries()) {
+    assert.equal(block.level, 1);
+    const held = apply(initial, "take", i);
+    assert.equal(heightAt(apply(held, "place", target), target), 1);
+  }
+  let tower = initial;
+  for (const i of [10, 11, 12])
+    tower = apply(apply(tower, "take", i), "place", target);
+  assert.equal(heightAt(tower, target), 3);
+});
+
 test("only one player can hold a cube, and only the top block can move", () => {
   const initial = startTower(),
     held = apply(initial, "take", 0);

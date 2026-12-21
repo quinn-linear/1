@@ -21,6 +21,9 @@ const palette = [
   "#f57abe",
   "#6be276",
   "#43e5ee",
+  "#ff713d",
+  "#c2f54c",
+  "#357bff",
 ];
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 function snowfall(scene) {
