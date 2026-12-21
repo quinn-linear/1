@@ -70,6 +70,7 @@ function navigate(i) {
   leave();
 }
 function map() {
+  if (world.slide.active) return;
   show(
     "Navigation / Choose a station",
     "Workspace directory",
@@ -92,7 +93,7 @@ function map() {
       ["❄   Library · Snow Tower", () => visit(14)],
       ["✧   Orbit (26) canopy", () => visit(9)],
       ["✦   Angel detail", () => visit(10)],
-      ["◌   Observation deck", () => visit(1)],
+      ["◌   Observation deck · Space slide", () => visit(1)],
       ["⇄   Sync Engine", () => visit(2)],
       ["▶   Cinema", () => visit(3)],
       ["▥   Library", () => visit(4)],
@@ -181,6 +182,7 @@ function finish() {
   return;
 }
 function interact() {
+  if (world.slide.active) return;
   if (
     world.tower.active() &&
     (world.tower.aimed() ||
@@ -447,7 +449,7 @@ function frame(ms) {
     music.pulse(),
     music.time(),
   );
-  if (started) {
+  if (started && !world.slide.active) {
     if (done.has(target) && done.size < 8)
       target = world.gates.findIndex((_, i) => !done.has(i));
     let p = world.gates[target].g.position,
@@ -523,6 +525,7 @@ function frame(ms) {
                       : "E　Face " + missions[target][0];
     if (matchMedia("(pointer:coarse)").matches) action = action.slice(2);
     if (building) action = world.tower.jumpHint ?? action;
+    if (world.slide.near(world.pos)) action = "Walk into the space slide";
     if (call.textContent !== action) call.textContent = action;
   }
   requestAnimationFrame(frame);

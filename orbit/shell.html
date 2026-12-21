@@ -705,6 +705,9 @@
     .lab input,.lab select{max-width:100%}
     .lab button[aria-pressed=true]{border-color:#a7aaff;background:#35385b}
     .lab button[aria-pressed=true]::before{content:'✓  ';color:#8affcb}
+    body.sliding :is(header, footer, #call, #goal, #map, #jump, #touch, #resume, #reticle) {
+      display: none;
+    }
   </style>
   <body>
     <header>

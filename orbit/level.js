@@ -114,7 +114,15 @@ export function level(scene, names) {
   tex.anisotropy = 2;
   let ground = panel(0, 0, 0, 42, 42, 0, tex);
   ground.rotation.x = -Math.PI / 2;
-  box(0, 7.7, 0, 42, 0.3, 42, "#10121e");
+  // Leave a 3.2 m hatch over the observation deck, centred on (12, 12).
+  function roof(left, right, back, front) {
+    box((left + right) / 2, 7.7, (back + front) / 2,
+      right - left, 0.3, front - back, "#10121e");
+  }
+  roof(-21, 10.4, -21, 21);
+  roof(13.6, 21, -21, 21);
+  roof(10.4, 13.6, -21, 10.4);
+  roof(10.4, 13.6, 13.6, 21);
   for (let a of [-14, 0, 14])
     for (let b of [-14, 0, 14]) {
       for (let s of [-1, 1])

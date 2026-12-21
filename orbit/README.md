@@ -12,6 +12,10 @@ Library: Map → Library, then E to browse or aim at a book cover and press E to
 
 The repository production build generates public/orbit.html from the same standalone source. Use /orbit.html on a Vercel preview; access follows the existing deployment protection settings.
 
+## Space slide
+
+Choose Map → Observation deck and walk straight into the illuminated tube at the space window. The ten-second ride steers automatically and returns through the roof. Walk forward again to replay.
+
 ## Multiplayer on Vercel
 
 Connect Upstash Redis to the project for Preview and/or Production and redeploy. The server reads KV_REST_API_URL and KV_REST_API_TOKEN (or UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN). Never put these in the client. Use the same deployment link, open /orbit.html, choose Multiplayer and enter a display name. Anyone with access to that deployment can join. Map → Leave multiplayer keeps your local progress. Standalone files remain solo.
