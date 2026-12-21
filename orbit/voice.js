@@ -511,13 +511,16 @@ export function voiceRoom() {
       return { voice: !!ctx, signal };
     },
     shareVideo(source, viewers) {
+      let connected = 0;
       for (const l of links.values()) {
         const sender = l.video?.sender;
         const next = source && viewers.has(l.id) ? source : null;
+        if (next && sender?.track === next && l.pc.connectionState === "connected") connected++;
         if (!sender || l.sending === next) continue;
         l.sending = next;
         sender.replaceTrack(next).catch(() => drop(l));
       }
+      return connected;
     },
     videoFrom(id) {
       const video = links.get(id)?.incoming;

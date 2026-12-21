@@ -138,9 +138,15 @@ export function cinemaPlayer(screen, crew, pos) {
     input.click();
   }
   function menu(show, panel, leave) {
+    const revision = state.revision;
     const actions = [];
     const shared = crew.online ? " for everyone" : "";
-    const add = (label, fn) => actions.push([label, () => { fn(); leave(); }]);
+    const add = (label, fn) => actions.push([label, () => {
+      // A different viewer may have changed the programme while this menu was open.
+      if (revision !== state.revision) return menu(show, panel, leave);
+      fn();
+      leave();
+    }]);
     if (state.owner || share.active) {
       show("Screen 01  /  Live", share.active ? "Sharing your screen" : "Live screen share",
         share.active ? "Press X or stop below to end the broadcast." :
@@ -193,9 +199,10 @@ export function cinemaPlayer(screen, crew, pos) {
       share.sync(film?.owner, command);
       skew = ms - performance.now();
       if (!film || film.revision === state.revision) return;
-      if (film.index !== state.index) clear();
+      if (film.index !== state.index || film.owner !== state.owner) clear();
       state = film;
-      checkAt = 0;
+      if (ready) follow();
+      checkAt = performance.now() + 1000;
     },
     get hint() {
       if (share.active) return "Sharing · X to stop";

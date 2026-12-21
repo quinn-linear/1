@@ -57,12 +57,14 @@ export function screenShare(crew, pos, screen) {
       });
       const current = audience(pos, crew.builders);
       const recipients = current.filter((p) => viewers.some((v) => v.peer === p.peer));
-      if (attempt !== pending || !crew.online || !hint.isConnected || !recipients.length || owner) {
+      if (attempt !== pending || !crew.online || !hint.isConnected ||
+          hint.closest("dialog")?.open === false || !recipients.length || owner) {
         stream.getTracks().forEach((t) => t.stop());
         hint.textContent = "Sharing canceled. Check who is still in the cinema.";
         return;
       }
       capture = stream.getVideoTracks()[0];
+      if (capture.readyState !== "live") return stop();
       capture.contentHint = "detail";
       capture.onended = stop;
       for (const p of recipients) approved.add(p.peer);
@@ -109,8 +111,10 @@ export function screenShare(crew, pos, screen) {
         const peers = audience(pos, crew.builders);
         for (const id of approved) if (!peers.some((p) => p.peer === id)) approved.delete(id);
         if (!approved.size) return stop();
-        crew.shareVideo(capture, approved);
-        stopButton.textContent = `Sharing with ${approved.size} · Stop (X)`;
+        const connected = crew.shareVideo(capture, approved);
+        stopButton.textContent = connected
+          ? `Sharing · ${connected}/${approved.size} linked · Stop (X)`
+          : "Connecting share · Stop (X)";
         show(capture);
       } else if (owner && owner !== crew.self) {
         show(crew.videoFrom(owner));

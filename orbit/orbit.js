@@ -445,7 +445,7 @@ let last = 0,
   frozen = false;
 addEventListener("resize", () => (frozen = false));
 function frame(ms) {
-  if (panel.open && frozen) {
+  if (panel.open && frozen && !inCinema(world.pos.x, world.pos.z)) {
     last = 0;
     requestAnimationFrame(frame);
     return;

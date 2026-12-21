@@ -47,12 +47,13 @@ if ARGV[2] ~= 'leave' then
   if prior and film.owner==prior.peer and (not seated or not p.presenting) then
     film={revision=ms}
   end
+  local presenting=p.presenting
   p.presenting=nil
   -- A command applies once, against the screening the viewer actually saw.
   if prior and ARGV[10]~='' and seated and not film.owner then
     local cmd=cjson.decode(ARGV[10])
     if cmd.revision==film.revision and ms>film.revision then
-      if cmd.action=='share' and not film.index and p.voice then
+      if cmd.action=='share' and not film.index and p.voice and presenting then
         film={owner=prior.peer,revision=ms}
       elseif cmd.action=='play' then
         film={index=cmd.index,revision=ms,offset=0,start=ms}
