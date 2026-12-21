@@ -6,7 +6,7 @@ WASD moves, Shift boosts, Space jumps, move the mouse or use arrow keys to look 
 
 On touch screens, steer with the left stick, drag to look and tap ↑ to jump. The map links to the central orb, observation deck and Sun Engine. Tap a card and then its destination instead of dragging on mobile. Music starts only on request.
 
-Cinema: Map → Cinema → E opens the programme. Choose a film and walk or look around while it plays on Screen 01. Press E again for sound and playback controls. YouTube starts muted; choose Listen on this device for audio. On the same multiplayer deployment, anyone in the cinema can choose, pause, resume or stop the shared film. Entering late follows the room clock. Leaving the cinema stops playback on your device, not for other viewers. Individual buffering, ads and browser playback restrictions can affect timing.
+Cinema: Map → Cinema → E opens the programme. Choose a film and walk or look around while it plays on Screen 01. Press E again for sound and playback controls. Films start with sound for everyone in the cinema. If your browser blocks autoplay with sound, press E → Listen on this device. Muting affects only you. On the same multiplayer deployment, anyone in the cinema can choose, pause, resume or stop the shared film. Entering late follows the room clock. Leaving the cinema stops playback on your device, not for other viewers. Individual buffering, ads and browser playback restrictions can affect timing.
 
 YouTube requires internet and HTTP(S). For the standalone game, run python3 launch.py (Windows: py launch.py) and keep it running, or serve Orbit.html from a static site. Local videos play on the same screen in solo mode only and never leave your device.
 
@@ -32,7 +32,9 @@ Joining a multiplayer room requests microphone access and immediately enables pr
 
 Join multiplayer on the same deployment, open Map → Cinema and stand within 9 m of each other. Stop any film, press E, then choose Share a tab or window. Check the names and seat numbers before choosing a source. Use a trusted, access-controlled room for work: display names are not verified. Choose only the intended tab, hide private information and turn off notifications.
 
-Sharing uses the existing WebRTC connections, not a broadcast or an upload. The picker requests video only. Use the nearby mic separately. Press X, use the browser’s Stop sharing control or leave the cinema to stop. People who arrive late, leave the room or move out of range need a new share. Desktop screen capture requires HTTPS or localhost. The browser may mute your mic when Orbit is in a background tab; keep it visible side by side for voice.
+To test alone, choose Map → Cinema → E → Preview a tab or window (Share a tab or window in multiplayer) → Preview privately. No one else can see or hear this preview, even if they join later. Stop the preview before sharing with others.
+
+Sharing uses the existing WebRTC connections, not a broadcast or an upload. Choose Share with tab audio, then select a browser tab and check the browser’s audio option. If the source or browser does not offer sound, the share stays video-only. The presenter hears the original tab, not an echo. Viewers can mute locally. The nearby mic is separate. Press X, use the browser’s Stop sharing control or leave the cinema to stop. People who arrive late, leave the room or move out of range need a new share. Desktop screen capture requires HTTPS or localhost. The browser may mute your mic when Orbit is in a background tab; keep it visible side by side for voice.
 
 ## DJ console
 

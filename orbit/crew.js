@@ -361,8 +361,8 @@ export function crew(scene, pose) {
       return true;
     },
     syncMusic,
-    shareVideo: voice.shareVideo,
-    videoFrom: voice.videoFrom,
+    shareMedia: voice.shareMedia,
+    screenFrom: voice.screenFrom,
     connectCinema(screen) {
       cinema = screen;
     },

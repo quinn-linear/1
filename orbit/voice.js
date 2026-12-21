@@ -1,6 +1,7 @@
 import { voiceGain } from "./distance.js";
 
-// Reserve video alongside proximity voice so sharing never renegotiates the mic.
+// Fixed order on both peers: mic, screen video, tab audio. The two audio
+// senders have separate mute, volume and permission lifecycles.
 export function voiceRoom() {
   const links = new Map(),
     outbox = new Map(),
@@ -296,6 +297,7 @@ export function voiceRoom() {
         ? null
         : pc.addTransceiver("audio", { direction: "sendrecv" }),
       video = answering ? null : pc.addTransceiver("video", { direction: "sendrecv" }),
+      tab = answering ? null : pc.addTransceiver("audio", { direction: "sendrecv" }),
       gain = ctx.createGain(),
       meter = ctx.createAnalyser();
     meter.fftSize = 2048;
@@ -308,6 +310,7 @@ export function voiceRoom() {
       pc,
       tx,
       video,
+      tab,
       gain,
       meter,
       bytes: new Float32Array(meter.fftSize),
@@ -320,6 +323,13 @@ export function voiceRoom() {
       if (links.get(id) !== l) return;
       if (e.track.kind === "video") {
         l.incoming = e.track;
+        return;
+      }
+      // On the answering side ontrack can fire before setRemoteDescription
+      // resolves. Identify the mic from the negotiated transceiver order.
+      const mic = pc.getTransceivers().find((t) => t.receiver.track.kind === "audio");
+      if (e.transceiver !== mic) {
+        l.tabAudio = e.track;
         return;
       }
       const stream = new MediaStream([e.track]);
@@ -362,9 +372,8 @@ export function voiceRoom() {
         await pc.setRemoteDescription({ type: "offer", sdp: offer });
         if (links.get(id) !== l) return;
         // A remote offer creates its own transceiver. Reuse it for the return audio.
-        l.tx = pc
-          .getTransceivers()
-          .find((t) => t.receiver.track.kind === "audio");
+        [l.tx, l.tab] = pc.getTransceivers().filter((t) => t.receiver.track.kind === "audio");
+        if (l.tab) l.tab.direction = "sendrecv";
         l.tx.direction = "sendrecv";
         l.video = pc.getTransceivers().find((t) => t.receiver.track.kind === "video");
         if (l.video) l.video.direction = "sendrecv";
@@ -510,21 +519,29 @@ export function voiceRoom() {
       if (signal) outbox.delete(signal.to);
       return { voice: !!ctx, signal };
     },
-    shareVideo(source, viewers) {
+    shareMedia(source, viewers) {
+      const video = source?.getVideoTracks()[0];
+      const audio = source?.getAudioTracks().find((t) => t.readyState === "live");
       let connected = 0;
       for (const l of links.values()) {
-        const sender = l.video?.sender;
-        const next = source && viewers.has(l.id) ? source : null;
-        if (next && sender?.track === next && l.pc.connectionState === "connected") connected++;
-        if (!sender || l.sending === next) continue;
-        l.sending = next;
-        sender.replaceTrack(next).catch(() => drop(l));
+        const allowed = video?.readyState === "live" && viewers.has(l.id);
+        if (allowed && l.video?.sender.track === video && l.pc.connectionState === "connected") connected++;
+        for (const [field, media] of [["video", video], ["tab", audio]]) {
+          const sender = l[field]?.sender;
+          const next = allowed && media ? media : null;
+          const key = field + "Sent";
+          if (!sender || (l[key] ?? null) === next) continue;
+          l[key] = next;
+          sender.replaceTrack(next).catch(() => drop(l));
+        }
       }
       return connected;
     },
-    videoFrom(id) {
-      const video = links.get(id)?.incoming;
-      return video?.readyState === "live" && !video.muted ? video : null;
+    screenFrom(id) {
+      const link = links.get(id);
+      const live = (t) => t?.readyState === "live" && !t.muted;
+      if (!live(link?.incoming)) return null;
+      return [link.incoming, ...(live(link.tabAudio) ? [link.tabAudio] : [])];
     },
     speaking(id) {
       const l = links.get(id);

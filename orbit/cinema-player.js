@@ -20,7 +20,7 @@ function youtube() {
 
 export function cinemaPlayer(screen, crew, pos) {
   let state = { revision: 0 }, skew = 0, showing, player, local;
-  let muted = true, ready = false, problem = "", checkAt = 0;
+  let muted = false, blocked = false, ready = false, problem = "", checkAt = 0;
   const inside = () => inTheatre(pos);
   const share = screenShare(crew, pos, screen);
   const now = () => performance.now() + skew;
@@ -29,6 +29,7 @@ export function cinemaPlayer(screen, crew, pos) {
   function clear() {
     showing = undefined;
     ready = false;
+    blocked = false;
     problem = "";
     player?.destroy();
     player = null;
@@ -45,7 +46,6 @@ export function cinemaPlayer(screen, crew, pos) {
     share.sync(null);
     clear();
     state = { revision: 0 };
-    muted = true;
     skew = 0;
   }
   function command(action, index) {
@@ -92,6 +92,7 @@ export function cinemaPlayer(screen, crew, pos) {
             if (player !== target) return;
             target.getIframe().title = title;
             if (muted) target.mute();
+            else target.unMute();
             ready = true;
             follow();
             screen.display(true);
@@ -100,7 +101,14 @@ export function cinemaPlayer(screen, crew, pos) {
             if (target === player && data === 0 && state.start != null) command("stop");
           },
           onAutoplayBlocked({ target }) {
-            if (target === player) problem = "Press E to join playback";
+            if (target !== player) return;
+            if (!muted && !blocked) {
+              // Some browsers allow autoplay only without sound. Stay on the
+              // room clock and offer a user-initiated unmute on this device.
+              blocked = true;
+              target.mute();
+              if (state.start != null) target.playVideo();
+            } else problem = "Press E to join playback";
           },
           onError({ target }) {
             if (target !== player) return;
@@ -148,23 +156,34 @@ export function cinemaPlayer(screen, crew, pos) {
       leave();
     }]);
     if (state.owner || share.active) {
-      show("Screen 01  /  Live", share.active ? "Sharing your screen" : "Live screen share",
-        share.active ? "Press X or stop below to end the broadcast." :
-        share.visible ? "Use your mic to talk with the presenter." : "Ask the presenter to restart sharing to include you.",
-        share.active ? [["Stop sharing", () => { share.stop(); leave(); }]] : [["Return to cinema", leave]]);
+      if (share.active) {
+        show("Screen 01", share.privateTest ? "Private preview" : "Sharing your screen",
+          share.privateTest ? "Only you can see this preview. Stop and share again to invite viewers." :
+          "Press X or stop below to end the broadcast.",
+          [[share.privateTest ? "Stop preview" : "Stop sharing", () => { share.stop(); leave(); }]]);
+      } else {
+        if (share.audio) add(share.muted ? "Listen on this device" : "Mute on this device", share.toggleAudio);
+        actions.push(["Return to cinema", leave]);
+        show("Screen 01  /  Live", "Live screen share",
+          share.visible ? "Use your mic to talk with the presenter." : "Ask the presenter to restart sharing to include you.", actions);
+      }
       return;
     }
-    if (crew.online && !films[state.index])
-      actions.push(["Share a tab or window…", () => share.confirm(show, panel, leave, state.revision)]);
+    if (!local && !films[state.index])
+      actions.push([crew.online ? "Share a tab or window…" : "Preview a tab or window…", () => {
+        if (state.revision !== revision) return menu(show, panel, leave);
+        share.confirm(show, panel, leave, revision);
+      }]);
     if (local) {
       const video = local;
       add(video.paused ? "Resume" : "Pause", () => video.paused ? video.play().catch(() => {}) : video.pause());
       add(video.muted ? "Unmute" : "Mute", () => { video.muted = !video.muted; });
       add("Stop", reset);
     } else if (films[state.index]) {
-      if (ready) add(muted ? "Listen on this device" : "Mute on this device", () => {
+      if (ready) add(muted || blocked ? "Listen on this device" : "Mute on this device", () => {
         if (!player || !ready) return;
-        muted = !muted;
+        muted = !(muted || blocked);
+        blocked = false;
         if (muted) player.mute();
         else player.unMute();
         problem = "";
@@ -193,26 +212,31 @@ export function cinemaPlayer(screen, crew, pos) {
   reset();
   return {
     menu, reset,
-    get presenting() { return share.active; },
+    get presenting() { return share.active && !share.privateTest; },
     updateShare: share.update,
     sync(film, ms, command) {
       share.sync(film?.owner, command);
       skew = ms - performance.now();
       if (!film || film.revision === state.revision) return;
-      if (film.index !== state.index || film.owner !== state.owner) clear();
+      if (film.index !== state.index || film.owner !== state.owner) {
+        if (film.owner !== crew.self) share.stop();
+        clear();
+      }
       state = film;
       if (ready) follow();
       checkAt = performance.now() + 1000;
     },
     get hint() {
+      if (share.privateTest) return "Private preview · X to stop";
       if (share.active) return "Sharing · X to stop";
+      if (share.audio && share.muted) return "Listen · Screen share";
       if (state.owner) return share.visible ? "Live screen share" : "Private screen share";
       if (problem) return problem;
       if (local) return "Film controls";
       if (!films[state.index]) return "Now showing";
       if (!ready) return "Loading film…";
       if (state.start == null) return "Film paused · Controls";
-      return muted ? "Listen · Film controls" : "Film controls";
+      return muted || blocked ? "Listen · Film controls" : "Film controls";
     },
     frame() {
       if (!inside()) {
