@@ -4,14 +4,15 @@ import { extraRooms } from "./extra.js";
 import { deck } from "./deck.js";
 import { crew } from "./crew.js";
 import { sightlines } from "./sightlines.js";
-import { terrace } from "./cinema.js";
+import { terrace, projector } from "./cinema.js";
+import { cinemaPlayer } from "./cinema-player.js";
 import { height } from "./observatory.js";
 import * as T from "three";
 import { level } from "./level.js";
 export function arena(names) {
   let renderer = new T.WebGLRenderer({
       antialias: false,
-      alpha: false,
+      alpha: true,
       powerPreference: "high-performance",
     }),
     scene = new T.Scene(),
@@ -371,6 +372,7 @@ export function arena(names) {
     });
     tower.frame(t, extras.inside(), grounded);
     partyLights(extras.inside() ? -1 : partyTime, pulse);
+    cinema.frame();
     renderer.render(scene, cam);
     return near;
   }
@@ -456,42 +458,6 @@ export function arena(names) {
       pitch = place === 1 ? 0.055 : 0.22;
     }
   }
-  function project(surface) {
-    reset();
-    const seat = new T.PerspectiveCamera(50, 1, 0.06, 320);
-    seat.position.set(-26, 4.82, -14);
-    seat.lookAt(-38.9, 4.82, -14);
-    function fit() {
-      const w = innerWidth,
-        h = innerHeight;
-      const width = Math.min(
-        w * 0.96,
-        (Math.min(h - 84, h * 0.75) * 12.95) / 7.28,
-      );
-      seat.aspect = w / h;
-      seat.fov = T.MathUtils.radToDeg(
-        2 * Math.atan((12.95 * h) / (2 * 12.9 * width)),
-      );
-      seat.updateProjectionMatrix();
-      seat.updateMatrixWorld();
-      const tl = new T.Vector3(-38.9, 8.46, -7.525).project(seat),
-        br = new T.Vector3(-38.9, 1.18, -20.475).project(seat);
-      Object.assign(surface.style, {
-        left: ((tl.x + 1) * w) / 2 + "px",
-        top: ((1 - tl.y) * h) / 2 + "px",
-        width: ((br.x - tl.x) * w) / 2 + "px",
-        height: ((tl.y - br.y) * h) / 2 + "px",
-      });
-      visibility(seat);
-      renderer.render(scene, seat);
-    }
-    fit();
-    addEventListener("resize", fit);
-    return () => {
-      removeEventListener("resize", fit);
-      renderer.render(scene, cam);
-    };
-  }
   const covers = scene.children.filter((item) =>
     Number.isInteger(item.userData.volume),
   );
@@ -507,6 +473,8 @@ export function arena(names) {
     yaw: yaw % (2 * Math.PI),
     air: !grounded,
   }));
+  const cinema = cinemaPlayer(projector(scene, cam, cv), players, pos);
+  players.connectCinema(cinema);
   const extras = extraRooms(scene, pos, cam, players.flags);
   const tower = towerGame(scene, cam, players);
   vista(0);
@@ -529,7 +497,7 @@ export function arena(names) {
     pos,
     travel,
     vista,
-    project,
+    cinema,
     volume,
   };
 }

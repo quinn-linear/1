@@ -39,6 +39,36 @@ try {
   const view = await (await sync(accepted[1])).json();
   assert.ok(view.players.some((p) => p.x === 7 && p.air));
   const read = async (key, fields) => (await sync(key, fields)).json();
+  const seat = { x: -26, z: -14 };
+  const screen = (key, action, revision, index) =>
+    read(key, { ...seat, film: { action, revision, index } });
+  assert.equal((await sync(accepted[0], { ...seat, film: { action: "play", revision: 0, index: 99 } })).status, 400);
+  const outside = await read(accepted[0], { film: { action: "play", revision: 0, index: 0 } });
+  assert.deepEqual(outside.film, { revision: 0 });
+  const start = await screen(accepted[0], "play", 0, 0);
+  assert.equal(start.film.start, start.ms);
+  assert.equal(start.film.index, 0);
+  assert.deepEqual((await screen(accepted[1], "play", 0, 1)).film, start.film);
+  const pause = await screen(accepted[1], "pause", start.film.revision);
+  assert.equal(pause.film.offset, pause.ms - start.ms);
+  assert.equal(pause.film.start, undefined);
+  const resume = await screen(accepted[0], "resume", pause.film.revision);
+  assert.equal(resume.film.offset, pause.film.offset);
+  assert.equal(resume.film.start, resume.ms);
+  await sync(accepted[7], { leave: true });
+  assert.deepEqual((await read(waiting, seat)).film, resume.film);
+  await sync(waiting, { leave: true });
+  await read(accepted[7]);
+  const stopped = await screen(accepted[1], "stop", resume.film.revision);
+  assert.equal(stopped.film.index, undefined);
+  assert.deepEqual((await read(accepted[0])).film, stopped.film);
+  console.log("Screen 01 range, stale command, pause, resume, late join and stop passed");
+  const share = await read(accepted[0], { ...seat, voice: true, presenting: true,
+    film: { action: "share", revision: stopped.film.revision } });
+  assert.equal(share.film.owner, share.peer);
+  const busy = await screen(accepted[1], "play", share.film.revision, 1);
+  assert.equal(busy.film.owner, share.peer);
+  assert.equal((await read(accepted[0], { ...seat, presenting: false })).film.owner, undefined);
   const arcade = { x: 0, z: -27 };
   const { ms } = await read(accepted[0], arcade);
   if (ms % 16000 > 10000)

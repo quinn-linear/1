@@ -1,6 +1,6 @@
 import { voiceGain } from "./distance.js";
 
-// A single audio transceiver per nearby player. Muting doesn't need renegotiation.
+// Reserve video alongside proximity voice so sharing never renegotiates the mic.
 export function voiceRoom() {
   const links = new Map(),
     outbox = new Map(),
@@ -295,6 +295,7 @@ export function voiceRoom() {
     const tx = answering
         ? null
         : pc.addTransceiver("audio", { direction: "sendrecv" }),
+      video = answering ? null : pc.addTransceiver("video", { direction: "sendrecv" }),
       gain = ctx.createGain(),
       meter = ctx.createAnalyser();
     meter.fftSize = 2048;
@@ -306,6 +307,7 @@ export function voiceRoom() {
       answering,
       pc,
       tx,
+      video,
       gain,
       meter,
       bytes: new Float32Array(meter.fftSize),
@@ -316,6 +318,10 @@ export function voiceRoom() {
     if (track && tx) tx.sender.replaceTrack(track).catch(() => drop(l));
     pc.ontrack = (e) => {
       if (links.get(id) !== l) return;
+      if (e.track.kind === "video") {
+        l.incoming = e.track;
+        return;
+      }
       const stream = new MediaStream([e.track]);
       l.audio = new Audio();
       l.audio.autoplay = true;
@@ -360,6 +366,8 @@ export function voiceRoom() {
           .getTransceivers()
           .find((t) => t.receiver.track.kind === "audio");
         l.tx.direction = "sendrecv";
+        l.video = pc.getTransceivers().find((t) => t.receiver.track.kind === "video");
+        if (l.video) l.video.direction = "sendrecv";
         if (track) await l.tx.sender.replaceTrack(track);
       }
       await pc.setLocalDescription(
@@ -501,6 +509,19 @@ export function voiceRoom() {
       const signal = outbox.values().next().value;
       if (signal) outbox.delete(signal.to);
       return { voice: !!ctx, signal };
+    },
+    shareVideo(source, viewers) {
+      for (const l of links.values()) {
+        const sender = l.video?.sender;
+        const next = source && viewers.has(l.id) ? source : null;
+        if (!sender || l.sending === next) continue;
+        l.sending = next;
+        sender.replaceTrack(next).catch(() => drop(l));
+      }
+    },
+    videoFrom(id) {
+      const video = links.get(id)?.incoming;
+      return video?.readyState === "live" && !video.muted ? video : null;
     },
     speaking(id) {
       const l = links.get(id);
