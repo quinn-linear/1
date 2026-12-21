@@ -208,7 +208,7 @@ function interact() {
   if (inLibrary(world.pos.x, world.pos.z))
     return readBook(show, panel, world.volume());
   if (inCinema(world.pos.x, world.pos.z))
-    return world.cinema.menu(show, panel, leave);
+    return world.cinema.menu(show, panel, leave, hosted ? lobby : null);
   if (near >= 0) begin(near);
   else if (done.size === 8) begin(8);
   else navigate(target);
@@ -365,6 +365,7 @@ addEventListener("keydown", (e) => {
 });
 const hosted = /^https?:$/.test(location.protocol);
 function lobby() {
+  const fromCinema = started && inCinema(world.pos.x, world.pos.z);
   show(
     "Orbit / Shared lounge",
     "Join the room",
@@ -380,6 +381,7 @@ function lobby() {
           $("hint").textContent = "Connecting…";
           music.unlock();
           const error = await world.crew.join(name, (slot) => {
+            if (fromCinema) return;
             world.vista(0);
             world.pos.x = [0, -1.6, 1.6, -3, 3, -1.6, 1.6, 0][slot - 1];
             world.pos.z = [-6.8, -4.7, -4.7, -5.4, -5.4, -7.3, -7.3, -4.3][
@@ -399,10 +401,11 @@ function lobby() {
         true,
       ],
       [
-        "Play solo",
+        fromCinema ? "Back to cinema" : "Play solo",
         () => {
           world.crew.stop();
-          start(false);
+          if (fromCinema) leave();
+          else start(false);
         },
       ],
     ],

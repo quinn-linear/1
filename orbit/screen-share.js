@@ -138,8 +138,31 @@ export function screenShare(crew, pos, screen) {
       panel.querySelector("section").before(list);
     }
   }
+  // Re-check the exact participant and capture when the presenter clicks.
+  // A menu can stay open across several room snapshots or a stopped share.
+  function invites() {
+    if (!capture || !crew.online || (!privateTest && owner !== crew.self)) return [];
+    return audience(pos, crew.builders)
+      .filter((p) => !approved.has(p.peer))
+      .map(({ peer, name, slot }) => ({ peer, name, slot, attempt: pending }));
+  }
+  function allow(viewer, revision) {
+    if (!invites().some((p) => p.peer === viewer.peer && p.slot === viewer.slot &&
+        p.name === viewer.name && p.attempt === viewer.attempt)) return false;
+    approved.add(viewer.peer);
+    if (privateTest) {
+      // Keep the local video running. update() waits for ownership before
+      // publishing the already-selected video to this viewer only.
+      privateTest = false;
+      stopButton.textContent = "Starting share · Stop (X)";
+      crew.screen({ action: "share", revision });
+    }
+    return true;
+  }
   return {
-    confirm, stop,
+    confirm, stop, allow,
+    get invites() { return invites(); },
+    get hasTabAudio() { return !!capture?.getAudioTracks().some((t) => t.readyState === "live"); },
     get active() { return !!capture; },
     get privateTest() { return privateTest; },
     get visible() { return !!preview; },

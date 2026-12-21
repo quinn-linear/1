@@ -145,35 +145,54 @@ export function cinemaPlayer(screen, crew, pos) {
     };
     input.click();
   }
-  function menu(show, panel, leave) {
+  function menu(show, panel, leave, joinRoom) {
     const revision = state.revision;
     const actions = [];
     const shared = crew.online ? " for everyone" : "";
     const add = (label, fn) => actions.push([label, () => {
       // A different viewer may have changed the programme while this menu was open.
-      if (revision !== state.revision) return menu(show, panel, leave);
+      if (revision !== state.revision) return menu(show, panel, leave, joinRoom);
       fn();
       leave();
     }]);
     if (state.owner || share.active) {
       if (share.failed) add("Retry screen playback", share.retry);
       if (share.active) {
+        const viewers = share.invites;
+        const media = share.hasTabAudio ? "screen and tab audio" : "screen";
+        for (const viewer of viewers) {
+          actions.push([`Share with ${viewer.name} · Seat ${viewer.slot}`, () => {
+            if (revision !== state.revision || !share.allow(viewer, revision)) {
+              menu(show, panel, leave, joinRoom);
+              panel.querySelector("#hint").textContent = "The audience changed. Check the current viewers.";
+              return;
+            }
+            leave();
+          }]);
+        }
+        if (!crew.online && joinRoom) actions.push(["Join multiplayer…", joinRoom]);
+        if (crew.online) actions.push(["Refresh viewers", () => menu(show, panel, leave, joinRoom)]);
         actions.push([share.privateTest ? "Stop preview" : "Stop sharing", () => { share.stop(); leave(); }]);
+        const instructions = viewers.length
+          ? `Choose who can see your ${media}. Verify the name and seat first. Names are self-chosen.`
+          : crew.online
+            ? "Have your teammate open Map → Cinema on the same multiplayer link, stand within 9 m, then refresh viewers."
+            : joinRoom
+              ? "Join multiplayer to invite someone without ending your preview."
+              : "Use the same hosted multiplayer link on both devices to share.";
         show("Screen 01", share.privateTest ? "Private preview" : "Sharing your screen",
-          share.privateTest ? "Only you can see this preview. Stop and share again to invite viewers." :
-          "Press X or stop below to end the broadcast.",
-          actions);
+          (share.privateTest ? "Only you can see this preview. " : "") + instructions, actions);
       } else {
         if (share.audio) add(share.muted ? "Listen on this device" : "Mute on this device", share.toggleAudio);
         actions.push(["Return to cinema", leave]);
         show("Screen 01  /  Live", "Live screen share",
-          share.visible ? "Use your mic to talk with the presenter." : "Ask the presenter to restart sharing to include you.", actions);
+          share.visible ? "Use your mic to talk with the presenter." : "Stand within 9 m and ask the presenter to press E and choose your name.", actions);
       }
       return;
     }
     if (!local && !films[state.index])
       actions.push([crew.online ? "Share a tab or window…" : "Preview a tab or window…", () => {
-        if (state.revision !== revision) return menu(show, panel, leave);
+        if (state.revision !== revision) return menu(show, panel, leave, joinRoom);
         share.confirm(show, panel, leave, revision);
       }]);
     if (local) {
@@ -232,10 +251,11 @@ export function cinemaPlayer(screen, crew, pos) {
     },
     get hint() {
       if (share.failed) return "Retry screen playback";
+      if (share.active && share.invites.length) return "Add a viewer";
       if (share.privateTest) return "Private preview · X to stop";
       if (share.active) return "Sharing · X to stop";
       if (share.audio && share.muted) return "Listen · Screen share";
-      if (state.owner) return share.visible ? "Live screen share" : "Private screen share";
+      if (state.owner) return share.visible ? "Live screen share" : "Waiting for presenter";
       if (problem) return problem;
       if (local) return "Film controls";
       if (!films[state.index]) return "Now showing";

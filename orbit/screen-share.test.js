@@ -114,3 +114,62 @@ test("losing a presenter race closes the local preview without publishing", asyn
   assert.equal(f.video.readyState, "ended");
   assert.ok(f.sent.every(([source]) => !source));
 });
+
+const phone = { ...seat, peer: "phone", slot: 2, name: "Phone" };
+
+test("a private preview becomes a share only for the selected late viewer after approval", async (t) => {
+  const f = fixture(t);
+  await f.choose("Preview privately");
+  const original = f.display();
+  f.crew.builders = [phone, { ...phone, slot: 3, peer: "other" }];
+  f.share.update();
+  const [invite] = f.share.invites;
+  assert.equal(invite.name, "Phone");
+  assert.equal(f.share.allow(invite, 12), true);
+  assert.equal(f.share.privateTest, false);
+  assert.deepEqual(f.commands, [{ action: "share", revision: 12 }]);
+  f.share.sync(undefined);
+  f.share.update();
+  assert.deepEqual(f.sent, []);
+  f.share.sync("me", f.commands[0]);
+  f.share.update();
+  assert.equal(f.display(), original);
+  assert.deepEqual(f.sent[0][1], ["phone"]);
+  assert.deepEqual(f.share.invites.map((p) => p.peer), ["other"]);
+});
+
+test("adding a late viewer keeps the current stream and existing viewers", async (t) => {
+  const f = fixture(t);
+  f.crew.builders = [{ ...phone, peer: "first", slot: 1 }];
+  await f.choose("Share with tab audio");
+  f.share.sync("me", f.commands[0]);
+  f.share.update();
+  f.crew.builders.push(phone);
+  f.share.update();
+  assert.deepEqual(f.sent.at(-1)[1], ["first"]);
+  assert.ok(f.share.allow(f.share.invites[0], 2));
+  f.share.update();
+  assert.deepEqual(f.sent.at(-1)[1], ["first", "phone"]);
+  assert.equal(f.sent[0][0], f.sent.at(-1)[0]);
+  assert.equal(f.commands.length, 1);
+  f.crew.builders.pop();
+  f.share.update();
+  f.crew.builders.push(phone);
+  f.share.update();
+  assert.deepEqual(f.sent.at(-1)[1], ["first"]);
+});
+
+test("a stale viewer action cannot share with a replacement seat or another capture", async (t) => {
+  const f = fixture(t);
+  await f.choose("Preview privately");
+  f.crew.builders = [phone];
+  const [invite] = f.share.invites;
+  for (const change of [{ peer: "replacement" }, { x: -37 }, { voice: false }, { name: "Renamed" }]) {
+    f.crew.builders = [{ ...phone, ...change }];
+    assert.equal(f.share.allow(invite, 1), false);
+  }
+  f.crew.builders = [phone];
+  f.share.stop();
+  assert.equal(f.share.allow(invite, 1), false);
+  assert.deepEqual(f.commands, []);
+});
