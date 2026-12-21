@@ -1,3 +1,10 @@
+import {
+  startTower,
+  legalMove,
+  moveTower,
+  type Pose,
+  type Tower,
+} from "../../../lib/orbit-tower.ts";
 import { createHash } from "node:crypto";
 
 // One atomic read/modify/write, even across concurrent Vercel instances.
@@ -7,12 +14,20 @@ local clock = redis.call('TIME')
 local now = tonumber(clock[1])
 local ms = now*1000 + math.floor(tonumber(clock[2])/1000)
 local party = 0
-local room = cjson.decode(redis.call('GET',KEYS[1]) or '{}')
+local snapshot = cjson.decode(redis.call('GET',KEYS[1]) or '{}')
+local room = snapshot.players or {}
+local tower = snapshot.tower or cjson.decode(ARGV[8])
 local id = ARGV[1]
 local used = {}
 for key,p in pairs(room) do
   if p.expires <= now or (key == id and ARGV[2] == 'leave') then room[key] = nil
   else used[p.slot] = true; party = p.party or 0 end
+end
+if not next(room) then tower=cjson.decode(ARGV[8]) end
+local members={}
+for _,user in pairs(room) do members[user.peer]=true end
+for _,b in ipairs(tower.blocks) do
+  if b.holder~='' and not members[b.holder] then b.holder=''; tower.revision=tower.revision+1 end
 end
 local slot = 0
 if ARGV[2] ~= 'leave' then
@@ -25,6 +40,15 @@ if ARGV[2] ~= 'leave' then
     if ARGV[5]=='stop' then party=0 end
   end
   local prior=room[id]
+  if prior and ARGV[9]~='' then
+    local change=cjson.decode(ARGV[9])
+    if change.revision==tower.revision+1 then tower=change end
+  end
+  if prior and (p.x<=24 or p.x>=32 or p.z>=-10.7 or p.z<=-17.3) then
+    for _,b in ipairs(tower.blocks) do
+      if b.holder==prior.peer then b.holder='';tower.revision=tower.revision+1 end
+    end
+  end
   p.points=prior and prior.points or 0
   p.voted=prior and prior.voted or -1
   local round=math.floor(ms/16000)
@@ -64,13 +88,13 @@ if room[id] and room[id].mail then
   room[id].mail = nil
 end
 for _,p in pairs(room) do p.party=party end
-redis.call('SET',KEYS[1],cjson.encode(room),'EX',16)
+redis.call('SET',KEYS[1],cjson.encode({players=room,tower=tower}),'EX',16)
 local players = {}
 for key,p in pairs(room) do
   if key ~= id then p.expires = nil; p.mail = nil; table.insert(players,p) end
 end
 local me=room[id] or {}
-return cjson.encode({me={points=me.points,voted=me.voted},party=party,ms=ms,slot=slot,players=players,messages=messages,relay=relay,peer=string.sub(id,1,24)})`;
+return cjson.encode({tower=tower,me={points=me.points,voted=me.voted},party=party,ms=ms,slot=slot,players=players,messages=messages,relay=relay,peer=string.sub(id,1,24)})`;
 
 export async function POST(request: Request) {
   const fail = (status: number) => new Response(null, { status });
@@ -112,7 +136,7 @@ export async function POST(request: Request) {
     process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
   if (!url || !token) return fail(503);
   const room =
-    "orbit:v1:" +
+    "orbit:v2:" +
     (process.env.VERCEL_DEPLOYMENT_ID ||
       process.env.VERCEL_URL ||
       new URL(request.url).host);
@@ -137,6 +161,36 @@ export async function POST(request: Request) {
         voice: body.voice === true,
       });
   try {
+    // Compute moves from trusted state only. The Lua commit checks the snapshot revision.
+    let change: Tower | null = null;
+    if (!body.leave && legalMove(body.build)) {
+      const read = await fetch(url, {
+        method: "POST",
+        cache: "no-store",
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(["GET", room]),
+        signal: AbortSignal.timeout(1500),
+      });
+      if (!read.ok) return fail(502);
+      const { result } = await read.json();
+      if (result) {
+        const saved: { tower: Tower; players: Record<string, Pose> } =
+          JSON.parse(result);
+        if (saved.players[id])
+          change = moveTower(
+            saved.tower,
+            body.build,
+            id.slice(0, 24),
+            { x, y, z },
+            Object.entries(saved.players)
+              .filter(([k]) => k !== id)
+              .map(([, p]) => p),
+          );
+      }
+    }
     const reply = await fetch(url, {
       method: "POST",
       cache: "no-store",
@@ -163,6 +217,8 @@ export async function POST(request: Request) {
         body.dj === "start" || body.dj === "stop" ? body.dj : "",
         Number.isSafeInteger(body.guess?.round) ? body.guess.round : -1,
         Number.isInteger(body.guess?.choice) ? body.guess.choice : -1,
+        JSON.stringify(startTower()),
+        change ? JSON.stringify(change) : "",
       ]),
       signal: AbortSignal.timeout(3500),
     });

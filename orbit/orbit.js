@@ -89,6 +89,7 @@ function map() {
       ["◉   Central orb", () => visit(0)],
       ["♫   DJ console", () => visit(11)],
       ["⚑   Flag Rush", () => visit(12)],
+      ["❄   Library · Snow Tower", () => visit(14)],
       ["✧   Orbit (26) canopy", () => visit(9)],
       ["✦   Angel detail", () => visit(10)],
       ["◌   Observation deck", () => visit(1)],
@@ -180,6 +181,13 @@ function finish() {
   return;
 }
 function interact() {
+  if (
+    world.tower.active() &&
+    (world.tower.aimed() ||
+      world.tower.held() >= 0 ||
+      !Number.isInteger(world.volume()))
+  )
+    return world.tower.interact();
   if (world.extras.inside()) return visit(13);
   if (world.extras.byDoor()) return world.extras.open();
   if (world.extras.playing()) {
@@ -262,9 +270,27 @@ view.addEventListener("pointerup", (e) => {
   if (!start || start.id !== e.pointerId || panel.open || e.button !== 0)
     return;
   if (
-    (world.extras.playing() || world.extras.byDoor()) &&
+    (world.tower.active() || world.extras.playing() || world.extras.byDoor()) &&
     Math.hypot(e.clientX - start.x, e.clientY - start.y) < 9
   ) {
+    if (
+      world.tower.active() &&
+      world.tower.use(
+        start.locked ? 0 : (2 * e.clientX) / innerWidth - 1,
+        start.locked ? 0 : 1 - (2 * e.clientY) / innerHeight,
+      )
+    )
+      return;
+    if (world.tower.active()) {
+      const book = world.volume(
+        start.locked ? 0 : (2 * e.clientX) / innerWidth - 1,
+        start.locked ? 0 : 1 - (2 * e.clientY) / innerHeight,
+      );
+      if (world.tower.held() < 0 && Number.isInteger(book))
+        return readBook(show, panel, book);
+      if (!start.locked && e.pointerType === "mouse") capture();
+      return;
+    }
     const hit = world.extras.hit(
       start.locked ? 0 : (2 * e.clientX) / innerWidth - 1,
       start.locked ? 0 : 1 - (2 * e.clientY) / innerHeight,
@@ -430,59 +456,71 @@ function frame(ms) {
     if ($("score").textContent !== score) $("score").textContent = score;
     const cinema = inCinema(world.pos.x, world.pos.z);
     let library = inLibrary(world.pos.x, world.pos.z);
-    let heading = world.extras.playing()
-      ? "Flag Rush"
-      : world.extras.inside()
-        ? "White room"
-        : library
-          ? "Library"
-          : cinema
-            ? "Orbit Cinema"
-            : done.size === 8
-              ? "Launch check"
-              : missions[target][0] + "　" + Math.round(d) + " m";
+    const building = world.tower.active();
+    let heading = building
+      ? "❄ Snow Tower · " + world.tower.progress + "/4"
+      : world.extras.playing()
+        ? "Flag Rush"
+        : world.extras.inside()
+          ? "White room"
+          : library
+            ? "Library"
+            : cinema
+              ? "Orbit Cinema"
+              : done.size === 8
+                ? "Launch check"
+                : missions[target][0] + "　" + Math.round(d) + " m";
     if ($("goal").dataset.h !== heading) {
       $("goal").dataset.h = heading;
       $("goal").innerHTML =
         "<small>Aurora  /  Flight path</small><strong>" +
         heading +
         "</strong><span>" +
-        (world.extras.playing()
-          ? "Choose 1, 2 or 3 · Map to leave"
-          : world.extras.inside()
-            ? "E to return to the cinema"
-            : done.size === 8
-              ? "All routes online"
-              : cinema
-                ? "Screen 01 · Choose a film"
-                : library
-                  ? "Aim at a cover or browse the shelf"
-                  : "Follow the violet route · Map for fast travel") +
+        (building
+          ? "Build steps 1 → 2 → 3 → 4 on ❄. Jump up to press the switch."
+          : world.extras.playing()
+            ? "Choose 1, 2 or 3 · Map to leave"
+            : world.extras.inside()
+              ? "E to return to the cinema"
+              : done.size === 8
+                ? "All routes online"
+                : cinema
+                  ? "Screen 01 · Choose a film"
+                  : library
+                    ? "Aim at a cover or browse the shelf"
+                    : "Follow the violet route · Map for fast travel") +
         "</span>";
     }
-    let action = world.extras.inside()
-      ? "E　Return to cinema"
-      : world.extras.byDoor()
-        ? "E　Open EXIT"
-        : world.extras.playing()
-          ? Number.isInteger(world.extras.hit(0, 0))
-            ? "E　Lock answer"
-            : "E　Leave arcade"
-          : world.atDeck()
-            ? music.active
-              ? "E　Stop party"
-              : "E　Start party"
-            : library
-              ? "E　Read books"
-              : cinema
-                ? "E　Now showing"
-                : near >= 0
-                  ? "E　" +
-                    (done.has(near) ? "Replay " : "Open ") +
-                    missions[near][0]
-                  : done.size === 8
-                    ? "E　Launch check"
-                    : "E　Face " + missions[target][0];
+    let action = building
+      ? "E　" +
+        (!world.tower.aimed() &&
+        world.tower.held() < 0 &&
+        Number.isInteger(world.volume())
+          ? "Read books"
+          : world.tower.action())
+      : world.extras.inside()
+        ? "E　Return to cinema"
+        : world.extras.byDoor()
+          ? "E　Open EXIT"
+          : world.extras.playing()
+            ? Number.isInteger(world.extras.hit(0, 0))
+              ? "E　Lock answer"
+              : "E　Leave arcade"
+            : world.atDeck()
+              ? music.active
+                ? "E　Stop party"
+                : "E　Start party"
+              : library
+                ? "E　Read books"
+                : cinema
+                  ? "E　Now showing"
+                  : near >= 0
+                    ? "E　" +
+                      (done.has(near) ? "Replay " : "Open ") +
+                      missions[near][0]
+                    : done.size === 8
+                      ? "E　Launch check"
+                      : "E　Face " + missions[target][0];
     if (matchMedia("(pointer:coarse)").matches) action = action.slice(2);
     if (call.textContent !== action) call.textContent = action;
   }

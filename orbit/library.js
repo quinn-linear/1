@@ -202,7 +202,7 @@ export function library(box, panel, craft) {
     part("bell", 27.5, 1.82, z, 0.8, 0.39, 0.8, honey, 0, 0, 0, true);
     part("ball", 27.5, 1.63, z, 0.32, 0.21, 0.32, "#fff2cb", 0, 0, 0, true);
   }
-  for (let x of [23.5, 27.5, 31.5]) {
+  for (let x of [23.5, 31.5]) {
     part("rod", x, 6.65, -14, 0.044, 1.68, 0.044, brass);
     for (let j = 0; j < 3; j++) {
       part(
