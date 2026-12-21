@@ -72,7 +72,14 @@ export function architecture(scene) {
     const paint = new T.MeshBasicMaterial({ color });
     for (let x of [-14, 0, 14])
       for (let z of [-14, 0, 14]) {
-        const arc = new T.Mesh(geo, paint);
+        // Leave a gap toward the slide hatch (12, 12) in the deck's baffles.
+        const interrupted = x === 14 && z === 14 && r + t > 1.3 && r - t < 4.5;
+        const gap = 0.67;
+        const arc = new T.Mesh(
+          interrupted ? new T.TorusGeometry(r, t, 5, 64, 2 * Math.PI - 2 * gap) : geo,
+          paint,
+        );
+        if (interrupted) arc.rotation.z = 1.25 * Math.PI + gap;
         arc.position.set(x, y, z);
         arc.rotation.x = Math.PI / 2;
         scene.add(arc);

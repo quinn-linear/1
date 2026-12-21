@@ -50,7 +50,7 @@ export function sightlines(scene) {
   }
   const projection = new T.Matrix4(),
     frustum = new T.Frustum();
-  return (camera) => {
+  return (camera, riding = false) => {
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(
       projection.multiplyMatrices(
@@ -60,6 +60,11 @@ export function sightlines(scene) {
     );
     let { x, z } = camera.position;
     for (let [obj, b] of bounds) {
+      // Outside the station, the sky is no longer confined to the window.
+      if (riding && obj.userData.window) {
+        obj.visible = true;
+        continue;
+      }
       let a = b.min.x,
         d = b.max.x,
         l = b.min.z,

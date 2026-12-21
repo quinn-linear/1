@@ -90,6 +90,8 @@ export function observatory(scene, box, panel, walls) {
     r.position.y = 0.04;
   }
   const moveSky = exterior(scene);
+  panel(19.32, 3.82, 12, 3.3, 0.62, -Math.PI / 2,
+    placard("Space slide", "#76f3ff", "WALK IN    /    10 SECOND LOOP"));
   const prints = [needs, series, planning].map((src) => {
     const t = new T.TextureLoader().load(src);
     t.colorSpace = T.SRGBColorSpace;

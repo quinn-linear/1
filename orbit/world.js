@@ -1,3 +1,4 @@
+import { spaceSlide } from "./slide.js";
 import { towerGame } from "./tower.js";
 import { extraRooms } from "./extra.js";
 import { deck } from "./deck.js";
@@ -24,6 +25,7 @@ export function arena(names) {
     pos = cam.position;
   const partyLights = deck(scene, walls);
   const visibility = sightlines(scene);
+  const slide = spaceSlide(scene, cam);
   pos.set(0, 1.66, 4.4);
   cam.rotation.order = "YXZ";
   const $ = (id) => document.getElementById(id),
@@ -69,7 +71,7 @@ export function arena(names) {
   addEventListener("blur", reset);
   document.addEventListener("visibilitychange", reset);
   addEventListener("keydown", (e) => {
-    if (!$("panel").open) keys[e.key.toLowerCase()] = 1;
+    if (!slide.active && !$("panel").open) keys[e.key.toLowerCase()] = 1;
   });
   addEventListener("keyup", (e) => (keys[e.key.toLowerCase()] = 0));
   function move(e) {
@@ -85,7 +87,7 @@ export function arena(names) {
     thumb.style.transform = "translate(" + sx * max + "px," + -sy * max + "px)";
   }
   pad.onpointerdown = (e) => {
-    if (walk !== null) return;
+    if (slide.active || walk !== null) return;
     walk = e.pointerId;
     pad.setPointerCapture(walk);
     move(e);
@@ -102,7 +104,7 @@ export function arena(names) {
         }
       };
   cv.onpointerdown = (e) => {
-    if (e.pointerType === "mouse" || look !== null) return;
+    if (slide.active || e.pointerType === "mouse" || look !== null) return;
     look = e.pointerId;
     lx = e.clientX;
     ly = e.clientY;
@@ -110,7 +112,7 @@ export function arena(names) {
   };
   // Relative movement is unbounded while the browser owns the pointer.
   document.addEventListener("mousemove", (e) => {
-    if (document.pointerLockElement !== cv || $("panel").open) return;
+    if (slide.active || document.pointerLockElement !== cv || $("panel").open) return;
     yaw += e.movementX * 0.00245;
     pitch = T.MathUtils.clamp(pitch - e.movementY * 0.00215, -1.05, 1.05);
   });
@@ -272,6 +274,29 @@ export function arena(names) {
         frames = elapsed = 0;
       }
     }
+    const normalFov = cam.aspect < 1 ? 82 : 68;
+    if (!slide.active) {
+      movePlayer(dt, paused, normalFov);
+      if (!paused && slide.enter(t)) {
+        reset();
+        vertical = 0;
+        grounded = false;
+      }
+    }
+    if (slide.active) {
+      // Use the animation timestamp, not the capped physics delta.
+      slide.frame(t, normalFov);
+      yaw = -cam.rotation.y;
+      pitch = cam.rotation.x;
+      if (!slide.active) {
+        grounded = true;
+        reset();
+        prev = "";
+      }
+    }
+    return render(t, dt, paused, target, done, pulse, partyTime);
+  }
+  function movePlayer(dt, paused, normalFov) {
     yaw += ((keys.arrowright || 0) - (keys.arrowleft || 0)) * dt * 2.25;
     let f =
         sy + (keys.w || keys.arrowup || 0) - (keys.s || keys.arrowdown || 0),
@@ -309,7 +334,6 @@ export function arena(names) {
         grounded = true;
       } else grounded = false;
     }
-    const normalFov = cam.aspect < 1 ? 82 : 68;
     const fov =
       extras.playing() || tower.active()
         ? Math.max(
@@ -322,18 +346,20 @@ export function arena(names) {
       cam.updateProjectionMatrix();
     }
     cam.rotation.set(pitch, -yaw, 0, "YXZ");
+  }
+  function render(t, dt, paused, target, done, pulse, partyTime) {
     let near = -1;
     gates.forEach(({ g }, i) => {
       if (Math.hypot(pos.x - g.position.x, pos.z - g.position.z) < 4.45)
         near = i;
     });
-    if (t - lastMap > 0.066 || paused) {
+    if (!slide.active && (t - lastMap > 0.066 || paused)) {
       path(target);
       drawMap(target, done);
       lastMap = t;
     }
     players.frame(dt, pos);
-    visibility(cam);
+    visibility(cam, slide.active);
     update(t, target, done, pos, pulse);
     extras.frame(t, () => {
       reset();
@@ -351,7 +377,7 @@ export function arena(names) {
   let vertical = 0,
     grounded = true;
   function jump() {
-    if (grounded && !$("panel").open) {
+    if (!slide.active && grounded && !$("panel").open) {
       tower.startJump();
       vertical = 6.2;
       grounded = false;
@@ -485,6 +511,7 @@ export function arena(names) {
   const tower = towerGame(scene, cam, players);
   vista(0);
   return {
+    slide,
     extras,
     tower,
     crew: players,
