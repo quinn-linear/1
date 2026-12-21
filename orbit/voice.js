@@ -1,4 +1,28 @@
 import { voiceGain } from "./distance.js";
+import { inTheatre } from "./screen-share.js";
+
+// A screen-only connection has zero voice gain. An absent entry means no
+// connection: distant viewers do not need links to each other.
+export function peerLevels(self, players, pos, presenter) {
+  const levels = new Map();
+  for (const p of players) {
+    if (!p.voice) continue;
+    const distance = Math.hypot(pos.x - p.x, pos.y - p.y, pos.z - p.z);
+    const screening = presenter && (presenter === self || presenter === p.peer) &&
+      inTheatre(pos) && inTheatre(p);
+    if (distance < 9 || screening) levels.set(p.peer, voiceGain(distance));
+  }
+  return levels;
+}
+
+// Don't just silence the receiver: never send the mic over a screen-only link.
+export function syncMic(link, track, onError) {
+  const next = link.level > 0 ? track ?? null : null;
+  if (!link.tx || (link.micSent ?? null) === next) return;
+  link.micSent = next;
+  return link.tx.sender.replaceTrack(next).catch(() => onError(link));
+}
+
 
 // Fixed order on both peers: mic, screen video, tab audio. The two audio
 // senders have separate mute, volume and permission lifecycles.
@@ -76,6 +100,7 @@ export function voiceRoom() {
     let incoming = false,
       packets = false;
     for (const l of links.values()) {
+      if (!l.level) continue;
       checkReception(l, now);
       incoming ||= now - l.received < 500 || sample(l);
       packets ||= now - l.lastPacket < 1200;
@@ -83,7 +108,7 @@ export function voiceRoom() {
     const talking = sample(input);
     button.classList.toggle("speaking", talking);
     const connected = Array.from(links.values()).filter(
-      (l) => l.pc.connectionState === "connected",
+      (l) => l.level > 0 && l.pc.connectionState === "connected",
     ).length;
     const state = !nearby
       ? "No one in range"
@@ -155,8 +180,7 @@ export function voiceRoom() {
     button.classList.remove("speaking");
     track?.stop();
     track = null;
-    for (const l of links.values())
-      l.tx?.sender.replaceTrack(null).catch(() => drop(l));
+    for (const l of links.values()) syncMic(l, null, drop);
     status();
   }
   async function toggle() {
@@ -198,8 +222,7 @@ export function voiceRoom() {
       resumePlayback();
       mic.onended = mute;
       failed = false;
-      for (const l of links.values())
-        l.tx?.sender.replaceTrack(track).catch(() => drop(l));
+      for (const l of links.values()) syncMic(l, track, drop);
     } catch {
       if (attempt === generation) failed = true;
     } finally {
@@ -318,7 +341,6 @@ export function voiceRoom() {
       created: performance.now(),
     };
     links.set(id, l);
-    if (track && tx) tx.sender.replaceTrack(track).catch(() => drop(l));
     pc.ontrack = (e) => {
       if (links.get(id) !== l) return;
       if (e.track.kind === "video") {
@@ -377,7 +399,7 @@ export function voiceRoom() {
         l.tx.direction = "sendrecv";
         l.video = pc.getTransceivers().find((t) => t.receiver.track.kind === "video");
         if (l.video) l.video.direction = "sendrecv";
-        if (track) await l.tx.sender.replaceTrack(track);
+        await syncMic(l, track, drop);
       }
       await pc.setLocalDescription(
         offer ? await pc.createAnswer() : await pc.createOffer(),
@@ -414,27 +436,24 @@ export function voiceRoom() {
       drop(l);
     }
   }
-  function update(self, players, messages, pos) {
+  function update(self, players, messages, pos, presenter) {
     if (!ctx) return;
-    const near = new Map();
-    for (const p of players) {
-      const distance = Math.hypot(pos.x - p.x, pos.y - p.y, pos.z - p.z);
-      if (p.voice && distance < 9) near.set(p.peer, distance);
-    }
-    if (!nearby && near.size) waitingSince = performance.now();
-    nearby = near.size;
-    for (const id of progress.keys()) if (!near.has(id)) progress.delete(id);
-    for (const id of outbox.keys()) if (!near.has(id)) outbox.delete(id);
+    const levels = peerLevels(self, players, pos, presenter);
+    const count = [...levels.values()].filter((level) => level > 0).length;
+    if (!nearby && count) waitingSince = performance.now();
+    nearby = count;
+    for (const id of progress.keys()) if (!levels.has(id)) progress.delete(id);
+    for (const id of outbox.keys()) if (!levels.has(id)) outbox.delete(id);
     for (const l of links.values())
       if (
-        !near.has(l.id) ||
+        !levels.has(l.id) ||
         (l.pc.connectionState !== "connected" &&
           performance.now() - (l.disconnected || l.created) >
             (l.disconnected ? 3000 : 15000))
       )
         drop(l);
     for (const { from, type, sdp, nonce } of messages) {
-      if (!near.has(from)) continue;
+      if (!levels.has(from)) continue;
       const l = links.get(from);
       if (type === "restart") {
         if (self < from && l?.nonce === nonce) drop(l);
@@ -475,7 +494,7 @@ export function voiceRoom() {
             drop(l);
           });
     }
-    for (const [id, distance] of near) {
+    for (const [id, level] of levels) {
       let l = links.get(id);
       if (!l && self < id) {
         l = connect(id, crypto.randomUUID().replaceAll("-", "").slice(0, 16));
@@ -499,7 +518,8 @@ export function voiceRoom() {
             });
           l.retryAt = performance.now() + 2000;
         }
-        l.level = voiceGain(distance);
+        l.level = level;
+        syncMic(l, track, drop);
         l.gain.gain.setTargetAtTime(l.level, ctx.currentTime, 0.06);
         if (l.native) l.audio.volume = l.level;
       }

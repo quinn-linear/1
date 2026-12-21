@@ -2,18 +2,15 @@ export function inTheatre({ x, z }) {
   return x < -21 && x > -39 && z > -21 && z < -7;
 }
 
-// Names are for display only. A new player with the same name or seat never
-// inherits permission, even when they arrive while the picker is open.
+// Screen and tab audio follow room membership, not microphone distance.
 export function audience(pos, peers) {
   if (!inTheatre(pos)) return [];
-  return peers.filter((p) => p.voice && inTheatre(p) &&
-    Math.hypot(pos.x - p.x, pos.y - p.y, pos.z - p.z) < 9);
+  return peers.filter((p) => p.voice && inTheatre(p));
 }
 
 export function screenShare(crew, pos, screen) {
   let capture, preview, owner, pending = 0;
   let privateTest = false, muted = false, blocked = false, failed = false;
-  const approved = new Set();
   const stopButton = document.createElement("button");
   stopButton.id = "endShare";
   stopButton.hidden = true;
@@ -61,8 +58,7 @@ export function screenShare(crew, pos, screen) {
     pending++;
     capture?.getTracks().forEach((t) => t.stop());
     capture = null;
-    if (approved.size) crew.shareMedia(null, approved);
-    approved.clear();
+    if (!privateTest && owner === crew.self) crew.shareMedia(null, new Set());
     privateTest = false;
     stopButton.hidden = true;
     show(null);
@@ -73,9 +69,8 @@ export function screenShare(crew, pos, screen) {
   });
   addEventListener("pagehide", stop);
 
-  async function pick(viewers, revision, leave, hint, audio) {
+  async function pick(test, revision, leave, hint, audio) {
     const attempt = ++pending;
-    const test = viewers.length === 0;
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: { frameRate: { ideal: 12, max: 20 }, width: { ideal: 1600 } },
@@ -83,11 +78,9 @@ export function screenShare(crew, pos, screen) {
         systemAudio: "exclude", windowAudio: "exclude",
         selfBrowserSurface: "exclude", surfaceSwitching: "exclude",
       });
-      const current = audience(pos, crew.builders);
-      const recipients = current.filter((p) => viewers.some((v) => v.peer === p.peer));
       if (attempt !== pending || !inTheatre(pos) || !hint.isConnected ||
           hint.closest("dialog")?.open === false || owner ||
-          (!test && (!crew.online || !recipients.length))) {
+          (!test && !crew.online)) {
         stream.getTracks().forEach((t) => t.stop());
         hint.textContent = "Sharing canceled. Check who is still in the cinema.";
         return;
@@ -106,9 +99,7 @@ export function screenShare(crew, pos, screen) {
         // No room command or peer tracks, even if other people arrive later.
         stopButton.textContent = "Private preview · Stop (X)";
       } else {
-        for (const p of recipients) approved.add(p.peer);
-        stopButton.textContent = "Starting share · Stop (X)";
-        crew.screen({ action: "share", revision });
+        publish(revision);
       }
       leave();
     } catch (error) {
@@ -118,51 +109,28 @@ export function screenShare(crew, pos, screen) {
       }
     }
   }
+  function publish(revision) {
+    if (!capture || !crew.online || !inTheatre(pos) || owner) return;
+    privateTest = false;
+    stopButton.textContent = "Starting cinema share · Stop (X)";
+    crew.screen({ action: "share", revision });
+  }
   function confirm(showMenu, panel, leave, revision) {
-    const viewers = crew.online ? audience(pos, crew.builders) : [];
     const actions = [];
     const supported = navigator.mediaDevices?.getDisplayMedia;
-    const choose = (people, audio) => () => pick(people, revision, leave, panel.querySelector("#hint"), audio);
-    if (supported && viewers.length) {
-      actions.push(["Share with tab audio…", choose(viewers, true)],
-        ["Share video only…", choose(viewers, false)]);
+    const choose = (test, audio) => () => pick(test, revision, leave, panel.querySelector("#hint"), audio);
+    if (supported && crew.online) {
+      actions.push(["Share with tab audio…", choose(false, true)],
+        ["Share video only…", choose(false, false)]);
     }
-    if (supported) actions.push(["Preview privately…", choose([], false)]);
-    showMenu("Screen 01", viewers.length ? "Share your screen" : "Private preview",
+    if (supported) actions.push(["Preview privately…", choose(true, false)]);
+    showMenu("Screen 01", crew.online ? "Share with the cinema" : "Private preview",
       !supported ? "Use a supported desktop browser over HTTPS." :
-      !viewers.length ? "Test a tab or window on this screen. Only you can see it, even if someone joins. Press X to stop." :
-      "Verify the viewers below. Names are self-chosen. For sound, select a tab and enable tab audio in the browser picker. Hide private data and notifications. Private previews stay on this device. Press X to stop.", actions);
-    if (viewers.length) {
-      const list = document.createElement("p");
-      list.textContent = viewers.map((p) => p.name + " (seat " + p.slot + ")").join(" · ");
-      panel.querySelector("section").before(list);
-    }
-  }
-  // Re-check the exact participant and capture when the presenter clicks.
-  // A menu can stay open across several room snapshots or a stopped share.
-  function invites() {
-    if (!capture || !crew.online || (!privateTest && owner !== crew.self)) return [];
-    return audience(pos, crew.builders)
-      .filter((p) => !approved.has(p.peer))
-      .map(({ peer, name, slot }) => ({ peer, name, slot, attempt: pending }));
-  }
-  function allow(viewer, revision) {
-    if (!invites().some((p) => p.peer === viewer.peer && p.slot === viewer.slot &&
-        p.name === viewer.name && p.attempt === viewer.attempt)) return false;
-    approved.add(viewer.peer);
-    if (privateTest) {
-      // Keep the local video running. update() waits for ownership before
-      // publishing the already-selected video to this viewer only.
-      privateTest = false;
-      stopButton.textContent = "Starting share · Stop (X)";
-      crew.screen({ action: "share", revision });
-    }
-    return true;
+      !crew.online ? "Only you can see this preview. Join multiplayer to share it with the cinema. Press X to stop." :
+      "Everyone in the cinema, including anyone who enters later, can watch until you stop or leave. Hide private data and notifications. For sound, enable tab audio in the browser picker. Preview privately stays on this device.", actions);
   }
   return {
-    confirm, stop, allow,
-    get invites() { return invites(); },
-    get hasTabAudio() { return !!capture?.getAudioTracks().some((t) => t.readyState === "live"); },
+    confirm, stop, publish,
     get active() { return !!capture; },
     get privateTest() { return privateTest; },
     get visible() { return !!preview; },
@@ -187,20 +155,15 @@ export function screenShare(crew, pos, screen) {
       }
       if (privateTest || (capture && !owner)) return;
       if (capture && owner === crew.self) {
-        const peers = audience(pos, crew.builders);
-        for (const id of approved) if (!peers.some((p) => p.peer === id)) approved.delete(id);
-        if (!approved.size) {
-          crew.shareMedia(null, approved);
-          return stop();
-        }
-        const connected = crew.shareMedia(capture, approved);
+        const viewers = new Set(audience(pos, crew.builders).map((p) => p.peer));
+        const connected = crew.shareMedia(capture, viewers);
         const audio = capture.getAudioTracks().some((t) => t.readyState === "live");
-        stopButton.textContent = connected
-          ? `${audio ? "Tab audio" : "Video only"} · ${connected}/${approved.size} linked · Stop (X)`
-          : "Connecting share · Stop (X)";
+        const count = viewers.size ? `${connected}/${viewers.size} linked` : "Waiting for viewers";
+        stopButton.textContent = `Live · ${audio ? "Tab audio" : "Video only"} · ${count} · Stop (X)`;
         show(capture.getVideoTracks());
       } else if (owner && owner !== crew.self) {
-        show(crew.screenFrom(owner));
+        const present = crew.builders.some((p) => p.peer === owner && inTheatre(p));
+        show(present ? crew.screenFrom(owner) : null);
       } else show(null);
     },
   };

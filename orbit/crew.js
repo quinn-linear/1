@@ -315,7 +315,7 @@ export function crew(scene, pose) {
       badge.style.setProperty("--suit", colors[slot - 1]);
       badge.textContent = `${s.name}  ·  ${players.length + 1}/8 online`;
       s.errors = 0;
-      voice.update(peer, players, messages, pose());
+      voice.update(peer, players, messages, pose(), film?.owner);
       cinema?.updateShare();
     } catch {
       if (session !== s) return;
