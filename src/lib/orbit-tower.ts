@@ -38,12 +38,14 @@ export function floorAt(state: Tower, p: Pose) {
     if (!b.holder && onCell(p, b.cell, 0.07)) top = Math.max(top, b.level);
   return top;
 }
-export function atSwitch(state: Tower, p: Pose) {
+// A jump from three cubes reaches eye height 5.86. Allow a little
+// horizontal leeway for the player's head as they pass under the button.
+export function atSwitch(p: Pose) {
+  const button = corner(target);
   return (
-    onCell(p, target, 0.08) &&
-    heightAt(state, target) === 4 &&
     p.y >= 5.63 &&
-    p.y < 6.8
+    p.y < 6.8 &&
+    Math.hypot(p.x - button.x, p.z - button.z) <= 0.85
   );
 }
 export function inZone(p: Pose) {
@@ -79,7 +81,7 @@ export function moveTower(
   }
   if (!inZone(p)) return null;
   if (move.kind === "switch") {
-    if (!atSwitch(state, p)) return null;
+    if (!atSwitch(p)) return null;
     next.snow = !state.snow;
     return next;
   }

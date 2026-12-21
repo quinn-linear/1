@@ -343,7 +343,7 @@ export function arena(names) {
       vertical = 0;
       grounded = true;
     });
-    tower.frame(t, extras.inside());
+    tower.frame(t, extras.inside(), grounded);
     partyLights(extras.inside() ? -1 : partyTime, pulse);
     renderer.render(scene, cam);
     return near;
@@ -352,6 +352,7 @@ export function arena(names) {
     grounded = true;
   function jump() {
     if (grounded && !$("panel").open) {
+      tower.startJump();
       vertical = 6.2;
       grounded = false;
     }
