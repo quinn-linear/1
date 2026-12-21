@@ -156,11 +156,13 @@ export function cinemaPlayer(screen, crew, pos) {
       leave();
     }]);
     if (state.owner || share.active) {
+      if (share.failed) add("Retry screen playback", share.retry);
       if (share.active) {
+        actions.push([share.privateTest ? "Stop preview" : "Stop sharing", () => { share.stop(); leave(); }]);
         show("Screen 01", share.privateTest ? "Private preview" : "Sharing your screen",
           share.privateTest ? "Only you can see this preview. Stop and share again to invite viewers." :
           "Press X or stop below to end the broadcast.",
-          [[share.privateTest ? "Stop preview" : "Stop sharing", () => { share.stop(); leave(); }]]);
+          actions);
       } else {
         if (share.audio) add(share.muted ? "Listen on this device" : "Mute on this device", share.toggleAudio);
         actions.push(["Return to cinema", leave]);
@@ -218,8 +220,10 @@ export function cinemaPlayer(screen, crew, pos) {
       share.sync(film?.owner, command);
       skew = ms - performance.now();
       if (!film || film.revision === state.revision) return;
-      if (film.index !== state.index || film.owner !== state.owner) {
-        if (film.owner !== crew.self) share.stop();
+      // An acknowledgement must not detach the presenter's playing video.
+      if ((film.index !== state.index || film.owner !== state.owner) &&
+          !(share.active && film.owner === crew.self)) {
+        share.stop();
         clear();
       }
       state = film;
@@ -227,6 +231,7 @@ export function cinemaPlayer(screen, crew, pos) {
       checkAt = performance.now() + 1000;
     },
     get hint() {
+      if (share.failed) return "Retry screen playback";
       if (share.privateTest) return "Private preview · X to stop";
       if (share.active) return "Sharing · X to stop";
       if (share.audio && share.muted) return "Listen · Screen share";
