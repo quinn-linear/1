@@ -108,11 +108,50 @@ export function projector(scene, camera, canvas) {
   canvas.before(surface);
   const transform = new T.Matrix4();
   const { width, height } = screen.geometry.parameters;
+  // A browser capture is a same-origin MediaStream. Paint its decoded frames
+  // onto the screen itself instead of relying on a video behind the canvas.
+  const backing = new T.MeshBasicMaterial({ color: 0x000000, fog: false });
+  let source = null, image = null, frameWidth = 0, frameHeight = 0;
+  function releaseImage() {
+    if (!image) return;
+    screen.remove(image);
+    image.material.map.dispose();
+    image.material.dispose();
+    image = null;
+  }
+  function display(on, capture = null) {
+    releaseImage();
+    source = capture;
+    // Keep the poster up until the first frame, never an empty aperture.
+    screen.material = on && !source ? aperture : poster;
+    surface.hidden = !on;
+  }
+  function updateCapture() {
+    const { videoWidth: w, videoHeight: h, readyState } = source;
+    if (readyState < 2 || !w || !h) return;
+    if (image && w === frameWidth && h === frameHeight) return;
+    // A shared window can change resolution or aspect ratio during a call.
+    releaseImage();
+    frameWidth = w;
+    frameHeight = h;
+    const map = new T.VideoTexture(source);
+    map.colorSpace = T.SRGBColorSpace;
+    map.needsUpdate = true;
+    image = new T.Mesh(screen.geometry, new T.MeshBasicMaterial({
+      map, fog: false, toneMapped: false,
+    }));
+    const fit = (w / h) / (width / height);
+    image.scale.set(Math.min(1, fit), Math.min(1, 1 / fit), 1);
+    image.position.z = 0.01;
+    screen.material = backing;
+    screen.add(image);
+  }
   // Map CSS pixels to the screen's local coordinates, then through the same
   // camera and homogeneous perspective divide as the physical screen.
   const pixels = new T.Matrix4().makeScale(width / 1280, -height / 720, 1);
   pixels.setPosition(-width / 2, height / 2, 0);
   function project() {
+    if (source) return updateCapture();
     const w = innerWidth / 2, h = innerHeight / 2;
     transform.set(w, 0, 0, w, 0, -h, 0, h, 0, 0, 0, 0, 0, 0, 0, 1);
     transform.multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse)
@@ -121,8 +160,5 @@ export function projector(scene, camera, canvas) {
     transform.elements[10] = 1;
     surface.style.transform = `matrix3d(${transform.elements.join(",")})`;
   }
-  return { surface, project, display(on) {
-    screen.material = on ? aperture : poster;
-    surface.hidden = !on;
-  } };
+  return { surface, project, display };
 }

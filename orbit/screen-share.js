@@ -12,7 +12,7 @@ export function audience(pos, peers) {
 
 export function screenShare(crew, pos, screen) {
   let capture, preview, owner, pending = 0;
-  let privateTest = false, muted = false, blocked = false;
+  let privateTest = false, muted = false, blocked = false, failed = false;
   const approved = new Set();
   const stopButton = document.createElement("button");
   stopButton.id = "endShare";
@@ -23,11 +23,18 @@ export function screenShare(crew, pos, screen) {
     // Never feed a presenter's own capture back through their speakers.
     video.muted = !!capture || muted;
     blocked = false;
+    failed = false;
     video.play().catch(() => {
-      if (video !== preview || video.muted) return;
+      if (video !== preview) return;
+      if (video.muted) {
+        failed = true;
+        return;
+      }
       blocked = true;
       video.muted = true;
-      video.play().catch(() => {});
+      video.play().catch(() => {
+        if (video === preview) failed = true;
+      });
     });
   }
   function show(tracks) {
@@ -38,15 +45,16 @@ export function screenShare(crew, pos, screen) {
       preview.srcObject = null;
       preview.remove();
       preview = null;
-      blocked = false;
+      blocked = failed = false;
       screen.display(false);
     }
     if (!tracks) return;
     preview = document.createElement("video");
     preview.playsInline = true;
+    preview.muted = !!capture || muted;
     preview.srcObject = new MediaStream(tracks);
     screen.surface.replaceChildren(preview);
-    screen.display(true);
+    screen.display(true, preview);
     play(preview);
   }
   function stop() {
@@ -90,11 +98,13 @@ export function screenShare(crew, pos, screen) {
       video.contentHint = "detail";
       video.onended = () => { if (stream === capture) stop(); };
       privateTest = test;
+      // The presenter can see their own selection immediately. Only publish
+      // after the room confirms ownership and rechecks the audience below.
+      show([video]);
       stopButton.hidden = false;
       if (test) {
         // No room command or peer tracks, even if other people arrive later.
         stopButton.textContent = "Private preview · Stop (X)";
-        show([video]);
       } else {
         for (const p of recipients) approved.add(p.peer);
         stopButton.textContent = "Starting share · Stop (X)";
@@ -133,6 +143,8 @@ export function screenShare(crew, pos, screen) {
     get active() { return !!capture; },
     get privateTest() { return privateTest; },
     get visible() { return !!preview; },
+    get failed() { return failed; },
+    retry() { if (preview) play(preview); },
     get audio() { return !capture && !!preview?.srcObject?.getAudioTracks().length; },
     get muted() { return muted || blocked; },
     toggleAudio() {
@@ -150,7 +162,7 @@ export function screenShare(crew, pos, screen) {
         if (capture || preview) stop();
         return;
       }
-      if (privateTest) return;
+      if (privateTest || (capture && !owner)) return;
       if (capture && owner === crew.self) {
         const peers = audience(pos, crew.builders);
         for (const id of approved) if (!peers.some((p) => p.peer === id)) approved.delete(id);

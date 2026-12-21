@@ -86,3 +86,31 @@ test("tab audio goes only to the approved audience and stops with video", async 
   assert.equal(f.audio.readyState, "ended");
   assert.equal(f.sent.at(-1)[0], null);
 });
+
+test("presenter sees the selected screen before approval without sending it", async (t) => {
+  const f = fixture(t);
+  f.crew.builders = [{ ...seat, peer: "viewer" }];
+  await f.choose("Share video only");
+  assert.ok(f.share.visible, "missing local preview while waiting for room");
+  const initial = f.display();
+  f.share.sync(undefined);
+  f.share.update();
+  assert.equal(f.display(), initial);
+  assert.ok(f.share.visible);
+  assert.deepEqual(f.sent, []);
+  f.share.sync("me", f.commands[0]);
+  f.share.update();
+  assert.equal(f.display(), initial);
+  assert.deepEqual(f.sent[0][1], ["viewer"]);
+  f.share.stop();
+});
+
+test("losing a presenter race closes the local preview without publishing", async (t) => {
+  const f = fixture(t);
+  f.crew.builders = [{ ...seat, peer: "viewer" }];
+  await f.choose("Share video only");
+  f.share.sync("other", f.commands[0]);
+  assert.equal(f.share.visible, false);
+  assert.equal(f.video.readyState, "ended");
+  assert.ok(f.sent.every(([source]) => !source));
+});
