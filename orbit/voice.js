@@ -3,14 +3,14 @@ import { inTheatre } from "./screen-share.js";
 
 // A screen-only connection has zero voice gain. An absent entry means no
 // connection: distant viewers do not need links to each other.
-export function peerLevels(self, players, pos, presenter) {
+export function peerLevels(self, players, pos, presenter, waiting = false) {
   const levels = new Map();
   for (const p of players) {
     if (!p.voice) continue;
     const distance = Math.hypot(pos.x - p.x, pos.y - p.y, pos.z - p.z);
     const screening = presenter && (presenter === self || presenter === p.peer) &&
       inTheatre(pos) && inTheatre(p);
-    if (distance < 9 || screening) levels.set(p.peer, voiceGain(distance));
+    if (distance < 9 || screening) levels.set(p.peer, waiting ? 0 : voiceGain(distance));
   }
   return levels;
 }
@@ -438,8 +438,9 @@ export function voiceRoom() {
   }
   function update(self, players, messages, pos, presenter, deaf = false) {
     if (!ctx) return;
-    // Drop existing receivers too: the waiting seeker must not hear a prior call.
-    const levels = deaf ? new Map() : peerLevels(self, players, pos, presenter);
+    // Keep nearby calls negotiated. Zero gain also detaches the local mic,
+    // without changing the user's mute preference when the airlock opens.
+    const levels = peerLevels(self, players, pos, presenter, deaf);
     const count = [...levels.values()].filter((level) => level > 0).length;
     if (!nearby && count) waitingSince = performance.now();
     nearby = count;
@@ -521,7 +522,8 @@ export function voiceRoom() {
         }
         l.level = level;
         syncMic(l, track, drop);
-        l.gain.gain.setTargetAtTime(l.level, ctx.currentTime, 0.06);
+        if (deaf) l.gain.gain.setValueAtTime(0, ctx.currentTime);
+        else l.gain.gain.setTargetAtTime(l.level, ctx.currentTime, 0.06);
         if (l.native) l.audio.volume = l.level;
       }
     }

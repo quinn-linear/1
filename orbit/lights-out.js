@@ -141,10 +141,10 @@ export function lightsOut(scene, camera, crew, place) {
       const count = state.members.length;
       const role = caught() ? "Caught · Watching" : seeker() ? "Seeker" : "Hider";
       const heading = lobby ? `Lobby · ${count}/${cfg.maxPlayers}` : results ? state.outcome :
-        waiting() ? "Airlock · Seeker" : `${role} · ${phase() === "hide" ? "Hide" : "Seek"}`;
+        waiting() ? "Airlock · Seeker" : phase() === "hide" ? "Hider · Time to hide" : role;
       const label = replay ? "Another round?" : watching ? `Round in progress · ${secs}s` : `${heading}  ·  ${secs}s`;
       if (title.textContent !== label) title.textContent = label;
-      const detail = replay ? "Invite the crew back to the main room" : watching ? "Watch from the station · Join the next lobby" : lobby ? (member() ? `You’re in · ${cfg.minPlayers} needed to start` : "Press E or tap Join") :
+      const detail = replay ? "Invite the crew back to the main room" : watching ? "Watch from the station · Join the next lobby" : lobby ? (member() ? (count >= cfg.minPlayers ? "You’re in · Get ready" : `You’re in · ${cfg.minPlayers - count} more needed`) : "Press E or tap Join") :
         results && !state.round ? `Gather ${cfg.minPlayers} crew at the switch` : results ? `${state.caught.length} caught · ${Math.max(0, count - 1 - state.caught.length)} escaped` :
         waiting() ? "Doors open when the countdown ends" : caught() ? "Wait for the next round" :
         seeker() ? `Keep the beam on a hider for ${cfg.catchMs / 1000}s` : "Find cover · Stay out of the beam";
