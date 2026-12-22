@@ -1,4 +1,6 @@
 import { spaceSlide } from "./slide.js";
+import { lightsOut } from "./lights-out.js";
+import settings from "./lights-out.json";
 import { towerGame } from "./tower.js";
 import { extraRooms } from "./extra.js";
 import { deck } from "./deck.js";
@@ -276,9 +278,10 @@ export function arena(names) {
       }
     }
     const normalFov = cam.aspect < 1 ? 82 : 68;
-    if (!slide.active) {
+    lights.tick();
+    if (!slide.active && !lights.waiting) {
       movePlayer(dt, paused, normalFov);
-      if (!paused && slide.enter(t)) {
+      if (!paused && !lights.committed && slide.enter(t)) {
         reset();
         vertical = 0;
         grounded = false;
@@ -303,7 +306,7 @@ export function arena(names) {
         sy + (keys.w || keys.arrowup || 0) - (keys.s || keys.arrowdown || 0),
       s = sx + (keys.d || 0) - (keys.a || 0),
       v =
-        (keys.shift ? 8.4 : tower.active() ? 2.05 : 5.4) /
+        (lights.speed || (keys.shift ? 8.4 : tower.active() ? 2.05 : 5.4)) /
         Math.max(1, Math.hypot(s, f)),
       k = 1 - Math.exp(-17 * dt);
     vx += ((Math.sin(yaw) * f + Math.cos(yaw) * s) * v - vx) * k;
@@ -354,7 +357,7 @@ export function arena(names) {
       if (Math.hypot(pos.x - g.position.x, pos.z - g.position.z) < 4.45)
         near = i;
     });
-    if (!slide.active && (t - lastMap > 0.066 || paused)) {
+    if (!slide.active && !lights.playing && (t - lastMap > 0.066 || paused)) {
       path(target);
       drawMap(target, done);
       lastMap = t;
@@ -373,13 +376,13 @@ export function arena(names) {
     tower.frame(t, extras.inside(), grounded);
     partyLights(extras.inside() ? -1 : partyTime, pulse);
     cinema.frame();
-    renderer.render(scene, cam);
+    lights.render(renderer);
     return near;
   }
   let vertical = 0,
     grounded = true;
   function jump() {
-    if (!slide.active && grounded && !$("panel").open) {
+    if (!slide.active && !lights.waiting && grounded && !$("panel").open) {
       tower.startJump();
       vertical = 6.2;
       grounded = false;
@@ -397,7 +400,10 @@ export function arena(names) {
     reset();
     vertical = 0;
     grounded = true;
-    if (place === 14) {
+    if (place === 15) {
+      pos.set(settings.rally.x, settings.eyeHeight, settings.rally.z);
+      yaw = pitch = 0;
+    } else if (place === 14) {
       pos.set(24.45, 1.66, -13.5);
       yaw = Math.PI / 2;
       pitch = -0.27;
@@ -471,8 +477,19 @@ export function arena(names) {
     y: pos.y,
     z: pos.z,
     yaw: yaw % (2 * Math.PI),
+    pitch, lamp: lights.lamp,
     air: !grounded,
   }));
+  const lights = lightsOut(scene, cam, players, (point) => {
+    reset();
+    extras.leave();
+    pos.set(point.x, settings.eyeHeight, point.z);
+    yaw = Math.PI;
+    pitch = vertical = 0;
+    grounded = true;
+    cam.rotation.set(0, -yaw, 0, "YXZ");
+  });
+  players.connectLights(lights);
   const cinema = cinemaPlayer(projector(scene, cam, cv), players, pos);
   players.connectCinema(cinema);
   const extras = extraRooms(scene, pos, cam, players.flags);
@@ -480,6 +497,7 @@ export function arena(names) {
   vista(0);
   return {
     slide,
+    lights,
     extras,
     tower,
     crew: players,

@@ -1,6 +1,7 @@
 import { startTower, moveTower } from "../src/lib/orbit-tower.ts";
 import { quiz } from "./flags.js";
 import { voiceRoom } from "./voice.js";
+import settings from "./lights-out.json";
 import * as T from "three";
 const colors = [
   "#a69bff",
@@ -11,6 +12,8 @@ const colors = [
   "#e6ef85",
   "#ff7078",
   "#94e68f",
+  "#ffa8ed",
+  "#72f5fa",
 ];
 // Pre-render the quiet and active states so no canvas is uploaded per frame.
 function voiceBadge(active) {
@@ -148,7 +151,8 @@ function avatar(player) {
       ])
         resource.dispose();
     },
-    frame(dt, cam, speaking) {
+    frame(dt, cam, speaking, hidden) {
+      label.visible = meter.visible = !hidden;
       label.material.color.set(speaking ? 0x66ffbc : 0xffffff);
       meter.material.map = speaking ? live : quiet;
       const p = this.target;
@@ -196,7 +200,8 @@ export function crew(scene, pose) {
     builders = [];
   let session = null,
     music,
-    cinema;
+    cinema,
+    lights;
   function syncMusic(value) {
     music = value;
   }
@@ -215,6 +220,7 @@ export function crew(scene, pose) {
               key: s.key,
               name: s.name,
               dj,
+              lights: s.lights,
               film: s.film,
               presenting: cinema?.presenting === true,
               build: s.build?.move,
@@ -236,6 +242,7 @@ export function crew(scene, pose) {
     builders = [];
     voice.stop();
     flags.reset();
+    lights?.reset();
     if (s) {
       music?.sync(0, 0);
       cinema?.reset();
@@ -250,6 +257,7 @@ export function crew(scene, pose) {
     const at = performance.now();
     try {
       const command = s.dj,
+        intent = s.lights,
         filmCommand = s.film,
         build = s.build;
       const response = await send(s, false, command);
@@ -258,7 +266,7 @@ export function crew(scene, pose) {
         stop();
         const msg =
           response.status === 409
-            ? "Room full · 8/8"
+            ? `Room full · ${settings.maxPlayers}/${settings.maxPlayers}`
             : "Multiplayer unavailable";
         if (s.ready) badge.textContent = msg + " · Solo";
         return msg;
@@ -272,6 +280,8 @@ export function crew(scene, pose) {
         iceServers,
         party,
         film,
+        lights: round,
+        retryLights,
         ms,
         me,
         tower: snapshot,
@@ -284,6 +294,14 @@ export function crew(scene, pose) {
       self = peer;
       builders = players;
       const now = performance.now();
+      if (intent && intent === s.lights) {
+        if (retryLights || (intent.revision !== round?.revision &&
+            (intent.action === "join" && round?.phase === "lobby" && !round.members.includes(peer) ||
+             intent.action === "leave" && round?.members.includes(peer)))) {
+          intent.revision = round.revision;
+        } else s.lights = null;
+      }
+      lights?.sync(round, ms + (now - at) / 2);
       flags.sync(ms + (now - at) / 2, players, {
         ...pose(),
         name: s.name,
@@ -313,9 +331,9 @@ export function crew(scene, pose) {
         a.target = p;
       }
       badge.style.setProperty("--suit", colors[slot - 1]);
-      badge.textContent = `${s.name}  ·  ${players.length + 1}/8 online`;
+      badge.textContent = `${s.name}  ·  ${players.length + 1}/${settings.maxPlayers} online`;
       s.errors = 0;
-      voice.update(peer, players, messages, pose(), film?.owner);
+      voice.update(peer, players, messages, pose(), film?.owner, lights?.waiting);
       cinema?.updateShare();
     } catch {
       if (session !== s) return;
@@ -325,6 +343,8 @@ export function crew(scene, pose) {
       }
       clear();
       cinema?.reset();
+      lights?.reset();
+      s.lights = null;
       s.film = null;
       voice.reset();
       badge.textContent = "Reconnecting…";
@@ -361,6 +381,10 @@ export function crew(scene, pose) {
       return true;
     },
     syncMusic,
+    connectLights(game) { lights = game; },
+    lightsAction(action, revision) {
+      if (session?.ready) session.lights = { action, revision };
+    },
     shareMedia: voice.shareMedia,
     screenFrom: voice.screenFrom,
     connectCinema(screen) {
@@ -396,8 +420,10 @@ export function crew(scene, pose) {
       }
     },
     frame(dt, cam) {
-      for (const a of peers.values())
-        a.frame(dt, cam, voice.speaking(a.target.peer));
+      for (const a of peers.values()) {
+        a.frame(dt, cam, voice.speaking(a.target.peer), lights?.playing);
+        if (lights?.conceal(a.target.peer)) a.root.visible = false;
+      }
     },
   };
 }

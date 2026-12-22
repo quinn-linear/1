@@ -436,9 +436,10 @@ export function voiceRoom() {
       drop(l);
     }
   }
-  function update(self, players, messages, pos, presenter) {
+  function update(self, players, messages, pos, presenter, deaf = false) {
     if (!ctx) return;
-    const levels = peerLevels(self, players, pos, presenter);
+    // Drop existing receivers too: the waiting seeker must not hear a prior call.
+    const levels = deaf ? new Map() : peerLevels(self, players, pos, presenter);
     const count = [...levels.values()].filter((level) => level > 0).length;
     if (!nearby && count) waitingSince = performance.now();
     nearby = count;

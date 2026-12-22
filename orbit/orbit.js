@@ -3,6 +3,7 @@ import { inCinema } from "./cinema.js";
 import { missions, lab } from "./labs.js";
 import { club } from "./club.js";
 import { arena } from "./world.js";
+import settings from "./lights-out.json";
 const $ = (id) => document.getElementById(id),
   panel = $("panel"),
   call = $("call");
@@ -70,7 +71,7 @@ function navigate(i) {
   leave();
 }
 function map() {
-  if (world.slide.active) return;
+  if (world.slide.active || world.lights.committed) return;
   show(
     "Navigation / Choose a station",
     "Workspace directory",
@@ -88,6 +89,7 @@ function map() {
           ]
         : []),
       ["◉   Central orb", () => visit(0)],
+      ["●   Lights Out · Main room", () => visit(15)],
       ["♫   DJ console", () => visit(11)],
       [
         music.effectsOn ? "Mute ambience & slide sounds" : "Enable ambience & slide sounds",
@@ -190,6 +192,11 @@ function finish() {
 }
 function interact() {
   if (world.slide.active) return;
+  if (world.lights.atSwitch && !world.crew.online) {
+    if (hosted) return lobby();
+    return show("Lights Out", "Multiplayer required", "Open the hosted game with your crew to play Lights Out.", [["Back", leave]]);
+  }
+  if (world.lights.interact()) return;
   if (
     world.tower.active() &&
     (world.tower.aimed() ||
@@ -278,6 +285,12 @@ view.addEventListener("pointerup", (e) => {
   anchor = null;
   if (!start || start.id !== e.pointerId || panel.open || e.button !== 0)
     return;
+  if (world.lights.playing) {
+    if (!start.locked && e.pointerType === "mouse") capture();
+    else if (e.pointerType === "mouse") world.lights.interact();
+    return;
+  }
+  if (world.lights.hit(e, start.locked)) return interact();
   if (
     (world.tower.active() || world.extras.playing() || world.extras.byDoor()) &&
     Math.hypot(e.clientX - start.x, e.clientY - start.y) < 9
@@ -358,6 +371,7 @@ addEventListener("keydown", (e) => {
   if (world.extras.playing() && ["1", "2", "3"].includes(k))
     return world.crew.flags.choose(Number(k) - 1);
   if (k === "m") map();
+  if (k === "f" && world.lights.playing) world.lights.interact();
   if (k === "e") {
     e.preventDefault();
     interact();
@@ -365,11 +379,11 @@ addEventListener("keydown", (e) => {
 });
 const hosted = /^https?:$/.test(location.protocol);
 function lobby() {
-  const fromCinema = started && inCinema(world.pos.x, world.pos.z);
+  const fromCinema = started && (inCinema(world.pos.x, world.pos.z) || world.lights.atSwitch);
   show(
     "Orbit / Shared lounge",
     "Join the room",
-    `Up to 8 players on this deployment. <b>Joining turns on your mic if access is allowed.</b> Nearby players can hear you immediately. Press V to mute, or decline and keep playing. Voice connects directly or through a relay. The DJ console controls party music and lights for everyone. Use ♫ to mute locally.<br><br><label>Display name<input id="pilot" maxlength="20" placeholder="Guest" autocomplete="off"></label>`,
+    `Up to ${settings.maxPlayers} players on this deployment. <b>Joining turns on your mic if access is allowed.</b> Nearby players can hear you immediately. Press V to mute, or decline and keep playing. Voice connects directly or through a relay. The DJ console controls party music and lights for everyone. Use ♫ to mute locally.<br><br><label>Display name<input id="pilot" maxlength="20" placeholder="Guest" autocomplete="off"></label>`,
     [
       [
         "Join room　↗",
@@ -383,8 +397,8 @@ function lobby() {
           const error = await world.crew.join(name, (slot) => {
             if (fromCinema) return;
             world.vista(0);
-            world.pos.x = [0, -1.6, 1.6, -3, 3, -1.6, 1.6, 0][slot - 1];
-            world.pos.z = [-6.8, -4.7, -4.7, -5.4, -5.4, -7.3, -7.3, -4.3][
+            world.pos.x = [0, -1.6, 1.6, -3, 3, -1.6, 1.6, 0, -2.5, 2.5][slot - 1];
+            world.pos.z = [-6.8, -4.7, -4.7, -5.4, -5.4, -7.3, -7.3, -4.3, -6.45, -6.45][
               slot - 1
             ];
           });
@@ -401,7 +415,7 @@ function lobby() {
         true,
       ],
       [
-        fromCinema ? "Back to cinema" : "Play solo",
+        fromCinema ? "Back to station" : "Play solo",
         () => {
           world.crew.stop();
           if (fromCinema) leave();
@@ -430,7 +444,7 @@ show(
     (hosted ? "Shared lounge or solo practice" : "Offline practice") +
     " · No workspace changes",
   [
-    ...(hosted ? [["Multiplayer · 8 seats", lobby, true]] : []),
+    ...(hosted ? [[`Multiplayer · ${settings.maxPlayers} seats`, lobby, true]] : []),
     [
       hosted ? "Solo with music" : "Enter with music　↗",
       () => start(true),
@@ -448,6 +462,7 @@ let last = 0,
   frozen = false;
 addEventListener("resize", () => (frozen = false));
 function frame(ms) {
+  if (world.lights.committed && panel.open) leave();
   if (panel.open && frozen && !inCinema(world.pos.x, world.pos.z)) {
     last = 0;
     requestAnimationFrame(frame);
@@ -543,6 +558,8 @@ function frame(ms) {
     if (matchMedia("(pointer:coarse)").matches) action = action.slice(2);
     if (building) action = world.tower.jumpHint ?? action;
     if (world.slide.near(world.pos)) action = "Walk into the space slide";
+    action = world.lights.prompt || action;
+    if (matchMedia("(pointer:coarse)").matches && world.lights.prompt) action = action.replace(/^E · /, "");
     if (call.textContent !== action) call.textContent = action;
   }
   requestAnimationFrame(frame);

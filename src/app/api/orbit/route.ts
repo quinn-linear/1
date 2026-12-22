@@ -7,6 +7,8 @@ import {
 } from "../../../lib/orbit-tower.ts";
 import { createHash } from "node:crypto";
 import films from "../../../../orbit/films.json";
+import settings from "../../../../orbit/lights-out.json";
+import { advance, idle, type Round, type Pilot, type Command } from "../../../lib/orbit-lights.ts";
 
 // One atomic read/modify/write, even across concurrent Vercel instances.
 // Only the hash of a tab's private random key is stored; neither leaves the server in snapshots.
@@ -25,7 +27,10 @@ for key,p in pairs(room) do
   if p.expires <= now or (key == id and ARGV[2] == 'leave') then room[key] = nil
   else used[p.slot] = true; party = p.party or 0 end
 end
-if not next(room) then tower=cjson.decode(ARGV[8]); film={revision=0} end
+if not next(room) then
+  tower=cjson.decode(ARGV[8]); film={revision=0}; snapshot.lights=nil; snapshot.generation=tostring(ms)
+end
+snapshot.generation=snapshot.generation or tostring(ms)
 local members={}
 for _,user in pairs(room) do members[user.peer]=true end
 if film.owner and not members[film.owner] then film={revision=ms} end
@@ -39,7 +44,7 @@ local slot = 0
 if ARGV[2] ~= 'leave' then
   slot = room[id] and room[id].slot or 1
   if not room[id] then while used[slot] do slot = slot + 1 end end
-  if slot > 8 then return 'full' end
+  if slot > ${settings.maxPlayers} then return 'full' end
   local p = cjson.decode(ARGV[2])
   if room[id] and p.x^2 + (p.z+1.55)^2 <= 3.4^2 then
     if ARGV[5]=='start' and party==0 then party=ms end
@@ -89,6 +94,7 @@ if ARGV[2] ~= 'leave' then
     p.voted=round
     if choice==(round*7+math.floor(round/4))%3 then p.points=p.points+1 end
   end
+  p.seen = ms
   p.slot = slot
   p.expires = now + 15
   p.peer = string.sub(id,1,24)
@@ -123,13 +129,27 @@ if room[id] and room[id].mail then
   room[id].mail = nil
 end
 for _,p in pairs(room) do p.party=party end
-redis.call('SET',KEYS[1],cjson.encode({players=room,tower=tower,film=film}),'EX',16)
+redis.call('SET',KEYS[1],cjson.encode({players=room,tower=tower,film=film,lights=snapshot.lights,generation=snapshot.generation}),'EX',16)
 local players = {}
 for key,p in pairs(room) do
   if key ~= id then p.expires = nil; p.mail = nil; table.insert(players,p) end
 end
 local me=room[id] or {}
-return cjson.encode({tower=tower,film=film,me={points=me.points,voted=me.voted},party=party,ms=ms,slot=slot,players=players,messages=messages,relay=relay,peer=string.sub(id,1,24)})`;
+return cjson.encode({lights=snapshot.lights,generation=snapshot.generation,tower=tower,film=film,me={points=me.points,voted=me.voted},party=party,ms=ms,slot=slot,players=players,messages=messages,relay=relay,peer=string.sub(id,1,24)})`;
+
+// Commit only if another request hasn't advanced this game in the meantime.
+// Re-read the room inside Redis so chat, cinema and movement updates survive.
+const commitLights = `
+local raw=redis.call('GET',KEYS[1])
+if not raw then return '' end
+local room=cjson.decode(raw)
+local current=room.lights or {revision=0}
+if (room.generation or '')~=ARGV[1] or current.revision~=tonumber(ARGV[2]) then
+  return ''
+end
+room.lights=cjson.decode(ARGV[3])
+redis.call('SET',KEYS[1],cjson.encode(room),'KEEPTTL')
+return 'ok'`;
 
 export async function POST(request: Request) {
   const fail = (status: number) => new Response(null, { status });
@@ -152,6 +172,8 @@ export async function POST(request: Request) {
     (film.action === "play" && (!Number.isInteger(film.index) || film.index < 0 || film.index >= films.length))
   )) return fail(400);
   const { name, x, y, z, yaw, air, signal } = body;
+  const pitch = Number.isFinite(body.pitch) ? Math.max(-Math.PI / 2, Math.min(Math.PI / 2, body.pitch)) : 0;
+  const lamp = body.lamp === true;
   if (
     signal &&
     (typeof signal.to !== "string" ||
@@ -197,7 +219,7 @@ export async function POST(request: Request) {
         x,
         y,
         z,
-        yaw,
+        yaw, pitch, lamp,
         air,
         voice: body.voice === true,
         presenting: body.presenting === true,
@@ -273,6 +295,33 @@ export async function POST(request: Request) {
     const { result } = await reply.json();
     if (result === "full") return fail(409);
     const state = JSON.parse(result);
+    const current: Round = state.lights ?? idle();
+    // Redis cjson represents empty arrays as objects after a round trip.
+    if (!Array.isArray(current.members)) current.members = [];
+    if (!Array.isArray(current.caught)) current.caught = [];
+    if (current.replay && !Array.isArray(current.replay)) current.replay = [];
+    const pilots: Pilot[] = [...(Array.isArray(state.players) ? state.players : [])];
+    if (!body.leave) pilots.push({ peer: state.peer, x, y, z, yaw, pitch, lamp, seen: state.ms });
+    const action: Command | undefined = !body.leave &&
+      ["start", "join", "leave", "again"].includes(body.lights?.action) &&
+      body.lights?.revision === current.revision ? body.lights.action : undefined;
+    const next = advance(current, pilots, state.ms, state.peer, action, state.tower);
+    state.lights = current;
+    if (next !== current) {
+      const commit = await fetch(url, {
+        method: "POST", cache: "no-store",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify(["EVAL", commitLights, 1, room, state.generation,
+          current.revision, JSON.stringify(next)]),
+        signal: AbortSignal.timeout(1500),
+      });
+      if (!commit.ok) return fail(502);
+      const result = await commit.json();
+      if (result.error) return fail(502);
+      if (result.result === "ok") state.lights = next;
+      else state.retryLights = !!action;
+    }
+    delete state.generation;
     if (state.relay && relay) {
       try {
         const response = await fetch(
