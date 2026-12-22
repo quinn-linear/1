@@ -1,9 +1,10 @@
+import settings from "../orbit/lights-out.json" with { type: "json" };
 import { question } from "../orbit/flags.js";
 // Run only against an empty local server backed by a test Redis database.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 const origin = "http://127.0.0.1:" + (process.env.PORT || 3456);
-const keys = Array.from({ length: 9 }, () => randomBytes(16).toString("hex"));
+const keys = Array.from({ length: settings.maxPlayers + 1 }, () => randomBytes(16).toString("hex"));
 function sync(key, fields = {}) {
   return fetch(origin + "/api/orbit", {
     method: "POST",
@@ -25,14 +26,14 @@ try {
   const joins = await Promise.all(keys.map((k) => sync(k)));
   const accepted = keys.filter((k, i) => joins[i].ok);
   const waiting = keys[joins.findIndex((r) => r.status === 409)];
-  assert.equal(accepted.length, 8, joins.map((r) => r.status).join(","));
+  assert.equal(accepted.length, settings.maxPlayers, joins.map((r) => r.status).join(","));
   assert.ok(waiting);
   const states = await Promise.all(
     accepted.map(async (k) => (await sync(k)).json()),
   );
-  assert.equal(new Set(states.map((s) => s.slot)).size, 8);
+  assert.equal(new Set(states.map((s) => s.slot)).size, settings.maxPlayers);
   for (const s of states) {
-    assert.equal(s.players.length, 7);
+    assert.equal(s.players.length, settings.maxPlayers - 1);
     assert.ok(s.players.every((p) => !p.key && p.slot !== s.slot));
   }
   await sync(accepted[0], { x: 7, air: true });
@@ -118,6 +119,19 @@ try {
   assert.ok(late.ms >= late.party);
   await read(waiting, { z: -3.65, dj: "stop" });
   assert.equal((await read(accepted[1])).party, 0);
+  const startGame = await read(waiting, { ...settings.rally, lights: { action: "start", revision: 0 } });
+  assert.equal(startGame.lights.phase, "lobby");
+  assert.deepEqual(startGame.lights.members, [late.peer]);
+  assert.deepEqual(startGame.lights.caught, []);
+  const join = { action: "join", revision: startGame.lights.revision };
+  const joined = await read(accepted[1], { ...settings.rally, lights: join });
+  assert.equal(joined.lights.members.length, 2);
+  const stale = await read(accepted[2], { ...settings.rally, lights: join });
+  assert.deepEqual(stale.lights.members, joined.lights.members);
+  const fresh = await read(accepted[2], { ...settings.rally, lights: { ...join, revision: stale.lights.revision } });
+  assert.equal(fresh.lights.members.length, 3);
+  await sync(accepted[2], { leave: true });
+  assert.equal((await read(waiting)).lights.members.length, 2);
   await read(waiting, { z: -3.65, dj: "start" });
   await Promise.all(keys.map((k) => sync(k, { leave: true })));
   assert.equal((await read(waiting)).party, 0);

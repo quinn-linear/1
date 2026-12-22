@@ -20,11 +20,17 @@ Choose Map → Observation deck and walk straight into the illuminated tube at t
 
 The main rooms have a soft ventilation hum when music is off. The slide has its own stereo effects, even with music playing. Use Map → Mute ambience & slide sounds to silence both locally without affecting music or voice. In the standalone game, Enter quietly starts with these sounds off.
 
+## Lights Out (multiplayer)
+
+Use the same preview URL on 3–10 devices. Choose Multiplayer → Join room, then Map → Lights Out. Press E at the red switch to open the lobby. Everyone else presses E nearby to opt in. Other visitors can watch with normal lighting.
+
+The seeker waits at the central airlock during Hide. During Seek, look at a nearby hider continuously with the flashlight to catch them. Click or press F to toggle the light. Tap the action button on touch screens. L leaves the game; R starts another lobby after results. Movement, light, range and phase settings live in lights-out.json. When changing station geometry, update the server cover boxes in src/lib/orbit-beam.ts as well.
+
 ## Multiplayer on Vercel
 
 Connect Upstash Redis to the project for Preview and/or Production and redeploy. The server reads KV_REST_API_URL and KV_REST_API_TOKEN (or UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN). Never put these in the client. Use the same deployment link, open /orbit.html, choose Multiplayer and enter a display name. Anyone with access to that deployment can join. Map → Leave multiplayer keeps your local progress. Standalone files remain solo.
 
-Each active tab sends its display name and pose to /api/orbit about six times a second. Each request runs one atomic Redis script. Eight tabs can generate about 50 requests per second; check provider usage before long sessions. Slots expire after 15 seconds without updates. Mission progress stays local.
+Each active tab sends its display name and pose to /api/orbit about six times a second. Each request runs one atomic Redis script, plus a revision-checked write when Lights Out changes. Ten tabs can generate about 60 requests per second; check provider usage before long sessions. Slots expire after 15 seconds without updates. Mission progress stays local.
 
 Joining a multiplayer room requests microphone access and immediately enables proximity voice when allowed, including previously granted access. Declining does not block play. Press V or tap the mic button to mute or unmute. Muting, hiding the tab, losing the room or leaving stops capture. Voice is full volume within 2 m and fades out by 9 m. Players in range exchange temporary WebRTC connection descriptions through Redis, not recorded audio. Direct connections can expose network addresses to peers. Direct voice uses Google and Cloudflare STUN. For restricted networks, configure TURN_KEY_ID and TURN_KEY_API_TOKEN only on a protected Vercel Preview and redeploy. The room requests temporary Cloudflare TURN access after admission. Keep deployment protection on and monitor relay usage. Without configuration, voice remains direct only. Use HTTPS or localhost. Music is controlled separately. It fades to 15% of peak gain by 16 m from the orb and goes silent inside the library and cinema.
 

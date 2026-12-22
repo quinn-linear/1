@@ -690,6 +690,32 @@
     .lab input,.lab select{max-width:100%}
     .lab button[aria-pressed=true]{border-color:#a7aaff;background:#35385b}
     .lab button[aria-pressed=true]::before{content:'✓  ';color:#8affcb}
+    #nightHud:not([hidden]) {
+      position: fixed; z-index: 6; left: 50%; top: max(12px, env(safe-area-inset-top));
+      transform: translateX(-50%); width: max-content; max-width: 94vw;
+      padding: 12px 18px; display: grid; gap: 3px; text-align: center;
+      color: #fcf4df; background: #0b1122ed; border: 1px solid #64758b80;
+      border-radius: 15px; box-shadow: 0 6px 28px #02051066;
+    }
+    #nightHud small { color: #fca18a; letter-spacing: 3px; font-weight: 700; }
+    #nightHud strong { font-size: clamp(16px, 2vw, 21px); }
+    #nightHud span { font-size: 13px; color: #bdcce4; }
+    #nightHud button { font-size: 12px; padding: 4px 8px; margin: 4px auto 0; }
+    #catchRing:not([hidden]) {
+      position: fixed; z-index: 5; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 78px; height: 78px; pointer-events: none; border-radius: 50%;
+      background: conic-gradient(#ffcb7d var(--fill), #ffffff38 0);
+      mask: radial-gradient(transparent 59%, #000 61%);
+    }
+    body.nightGame :is(#map, #goal, #score, #route, #crew, footer, #voiceInfo, #fps),
+    body.nightGame:not(.canLight) #call { display: none; }
+    body.airlock::after { content: ''; position: fixed; inset: 0; background: black; z-index: 5; }
+    body.airlock #nightHud { top: 50%; transform: translate(-50%, -50%); background: black; border: none; }
+    @media (max-width: 760px) {
+      #nightHud:not([hidden]) { top: 60px; padding: 8px 12px; }
+      body.nightGame #voice { top: 8px; }
+      body.nightGame header { display: none; }
+    }
     body.sliding :is(header, footer, #call, #goal, #map, #jump, #touch, #resume, #reticle) {
       display: none;
     }
